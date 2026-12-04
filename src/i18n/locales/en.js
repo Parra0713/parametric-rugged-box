@@ -10,6 +10,7 @@ export default {
   'meta.name': 'English',
   'meta.locale': 'en-US',
   'meta.and': 'and',
+  'unit.mm': 'mm',
 
   /* ---------- Tabs and settings (keys from SCHEMA in src/engine/params.js) ---------- */
   'tab.caja': 'Box',
