@@ -15,7 +15,7 @@ import { optimize, fitsFlat } from './optimizer.js';
 import { derive } from './engine/params.js';
 import { CAL_KEYS, calibPlan, applyResults } from './engine/calib.js';
 import { loadProfiles, saveProfiles, activeProfile, addProfile, removeProfile, setManual, setFromTest, resetProfile } from './calibProfile.js';
-import { t, tm, isMsg, has, lang, langs, setLang, detectLang, onLang, fmtN, mm, dims, tabText, groupText, itemText, optionText } from './i18n/index.js';
+import { t, tm, isMsg, has, lang, langs, setLang, detectLang, onLang, fmtN, mm, dims, tabText, groupText, itemText, optionText, unitText } from './i18n/index.js';
 
 /* ------------------------------------------------------------------ */
 /*  Estado                                                            */
@@ -277,7 +277,7 @@ function control(g, it) {
   const hint = hintTxt ? el('div', { class: 'hint' }, hintTxt) : null;
   if (it.type === 'range') {
     const range = el('input', { type: 'range', min: it.min, max: it.max, step: it.step, value: v, 'aria-label': label });
-    const num = el('input', { type: 'number', min: it.min, max: it.max, step: it.step, value: v, inputmode: 'decimal', 'aria-label': `${label}${it.unit ? ` (${it.unit})` : ''}` });
+    const num = el('input', { type: 'number', min: it.min, max: it.max, step: it.step, value: v, inputmode: 'decimal', 'aria-label': `${label}${it.unit ? ` (${unitText(it.unit)})` : ''}` });
     paintRange(range);
     const sync = (val, src) => {
       const x = Math.min(it.max * 4, Math.max(it.min, Number(val)));
@@ -300,7 +300,7 @@ function control(g, it) {
     controls[it.k] = { el: range, set: (x) => { range.value = x; num.value = x; paintRange(range); } };
     return el('div', { class: 'field' },
       el('div', { class: 'lbl' }, label, it.cal ? calTag(it.k) : null),
-      el('span', { class: 'num' }, num, it.unit ? el('span', { class: 'unit', 'aria-hidden': 'true' }, it.unit) : null), range, hint);
+      el('span', { class: 'num' }, num, it.unit ? el('span', { class: 'unit', 'aria-hidden': 'true' }, unitText(it.unit)) : null), range, hint);
   }
   if (it.type === 'select') {
     const sel = el('select', { 'aria-label': label }, it.options.map(([val, txt]) => el('option', { value: val, ...(String(val) === String(v) ? { selected: '' } : {}) }, optionText(g, it, val, txt))));

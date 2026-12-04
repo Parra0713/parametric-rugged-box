@@ -20,6 +20,7 @@ export default {
   'meta.name': 'Русский',
   'meta.locale': 'ru-RU',
   'meta.and': 'и',
+  'unit.mm': 'мм',
 
   /* ---------- Вкладки и настройки (ключи из SCHEMA в src/engine/params.js) ---------- */
   'tab.caja': 'Корпус',
