@@ -20,12 +20,13 @@
  */
 import es from './locales/es.js';
 import en from './locales/en.js';
+import ru from './locales/ru.js';
 import { isMsg } from './msg.js';
 
 export { M, isMsg } from './msg.js';
 
 /** Idiomas disponibles, en el orden del selector. */
-export const LOCALES = { es, en };
+export const LOCALES = { es, en, ru };
 
 const STORE = 'ruggedbox.lang';
 let cur = 'es';
@@ -65,9 +66,9 @@ export const fmtN = (v, max = 2) => {
   nf[key] ??= new Intl.NumberFormat(LOCALES[cur]['meta.locale'] || cur, { maximumFractionDigits: max, useGrouping: false });
   return nf[key].format(Number(v));
 };
-export const mm = (v) => `${fmtN(v)}${NB}mm`;
+export const mm = (v) => `${fmtN(v)}${NB}${t('unit.mm', null, 'mm')}`;
 /** «a × b × c mm» sin saltos de línea por dentro. */
-export const dims = (...v) => `${v.map((x) => fmtN(x)).join(`${NB}×${NB}`)}${NB}mm`;
+export const dims = (...v) => `${v.map((x) => fmtN(x)).join(`${NB}×${NB}`)}${NB}${t('unit.mm', null, 'mm')}`;
 
 /* ---------------- Textos ---------------- */
 const H = {
@@ -139,6 +140,8 @@ export const itemText = (g, it, field = 'label') => {
   return t(`s.${g.id}.${it.k}${field === 'hint' ? '.hint' : ''}`, null, it[field]);
 };
 export const optionText = (g, it, val, txt) => (it.names && val !== 'custom' ? txt : t(`s.${g.id}.${it.k}.o.${val}`, null, txt));
+/** Unidad de un campo («mm» → «мм»): la clave es `unit.<unidad>`. */
+export const unitText = (u) => (u ? t(`unit.${u}`, null, u) : '');
 
 /** Todas las claves del esquema con su texto en español (para las pruebas y el script). */
 export function schemaKeys(TABS, SCHEMA) {
