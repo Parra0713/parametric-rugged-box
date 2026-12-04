@@ -20,12 +20,13 @@
  */
 import es from './locales/es.js';
 import en from './locales/en.js';
+import ru from './locales/ru.js';
 import { isMsg } from './msg.js';
 
 export { M, isMsg } from './msg.js';
 
 /** Idiomas disponibles, en el orden del selector. */
-export const LOCALES = { es, en };
+export const LOCALES = { es, en, ru };
 
 const STORE = 'ruggedbox.lang';
 let cur = 'es';
