@@ -2,7 +2,7 @@
 
 Generador web paramétrico de cajas tipo *rugged box* imprimibles en FDM.
 Comentarios y mensajes de commit van **en español**. La interfaz está en
-español (idioma de origen) e inglés: ver «Idiomas». Unidades: milímetros y
+español (idioma de origen), inglés y ruso: ver «Idiomas». Unidades: milímetros y
 grados.
 
 ## Comandos
