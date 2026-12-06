@@ -21,6 +21,8 @@ export default {
   'meta.locale': 'ru-RU',
   'meta.and': 'и',
   'unit.mm': 'мм',
+  'unit.g': 'г',
+  'unit.cm3': 'см³',
 
   /* ---------- Вкладки и настройки (ключи из SCHEMA в src/engine/params.js) ---------- */
   'tab.caja': 'Кейс',

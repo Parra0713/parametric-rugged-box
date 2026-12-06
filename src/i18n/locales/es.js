@@ -14,6 +14,8 @@ export default {
   'meta.locale': 'es-ES',
   'meta.and': 'y',
   'unit.mm': 'mm',
+  'unit.g': 'g',
+  'unit.cm3': 'cm³',
 
   /* ---------- Cabecera, barra del visor y textos fijos ---------- */
   'app.description': 'Generador paramétrico de cajas rugged imprimibles en 3D (FDM).',

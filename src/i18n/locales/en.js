@@ -11,6 +11,8 @@ export default {
   'meta.locale': 'en-US',
   'meta.and': 'and',
   'unit.mm': 'mm',
+  'unit.g': 'g',
+  'unit.cm3': 'cm³',
 
   /* ---------- Tabs and settings (keys from SCHEMA in src/engine/params.js) ---------- */
   'tab.caja': 'Box',
