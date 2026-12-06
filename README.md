@@ -13,7 +13,7 @@ self-locking latches, a watertight gasket and compartments, ready to print
 [![Version](https://img.shields.io/github/v/release/Parra0713/parametric-rugged-box?label=version)](https://github.com/Parra0713/parametric-rugged-box/releases/latest)
 ![No install](https://img.shields.io/badge/install-none-brightgreen.svg)
 ![Works offline](https://img.shields.io/badge/works-offline-brightgreen.svg)
-![English · Español](https://img.shields.io/badge/languages-English%20·%20Español-blue.svg)
+![English · Español · Русский](https://img.shields.io/badge/languages-English%20·%20Español%20·%20Русский-blue.svg)
 
 ![Open box](docs/captura-abierta.png)
 
@@ -70,7 +70,7 @@ self-locking latches, a watertight gasket and compartments, ready to print
 - A single `.html` file: no install, works offline.
 - 3D view assembled, exploded or as print plates, with an animated opening
   and a cross-section.
-- English and Spanish (more languages are easy to add), undo and redo,
+- English, Spanish and Russian (more languages are easy to add), undo and redo,
   light and dark mode, full keyboard support.
 - Exports STL per part or per plate plus a `README.txt` with slicer
   settings, assembly steps and everything you need to buy or cut.
@@ -149,7 +149,7 @@ npm run i18n           # translation check
 
 ```
 index.html, src/main.js, src/viewer.js   UI and 3D view (three.js)
-src/i18n/                                languages: es.js (source), en.js
+src/i18n/                                languages: es.js (source), en.js, ru.js
 src/worker.js, src/engineClient.js       geometry threads
 src/engine/params.js                     parameters, UI schema and limits
 src/engine/engine.js                     part orchestration and print helpers

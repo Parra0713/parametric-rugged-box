@@ -13,7 +13,7 @@ para imprimir **sin soportes y sin tornillería**.
 [![Versión](https://img.shields.io/github/v/release/Parra0713/parametric-rugged-box?label=versión)](https://github.com/Parra0713/parametric-rugged-box/releases/latest)
 ![Sin instalación](https://img.shields.io/badge/instalación-ninguna-brightgreen.svg)
 ![Funciona sin internet](https://img.shields.io/badge/funciona-sin%20internet-brightgreen.svg)
-![Español · English](https://img.shields.io/badge/idiomas-Español%20·%20English-blue.svg)
+![Español · English · Русский](https://img.shields.io/badge/idiomas-Español%20·%20English%20·%20Русский-blue.svg)
 
 ![Caja abierta](docs/captura-abierta.png)
 
@@ -71,7 +71,7 @@ para imprimir **sin soportes y sin tornillería**.
 - Un único archivo `.html`: sin instalación y sin conexión a internet.
 - Vista 3D montada, en despiece o en placas, con apertura animada y corte de
   sección.
-- Español e inglés (añadir otro idioma es sencillo), deshacer y rehacer,
+- Español, inglés y ruso (añadir otro idioma es sencillo), deshacer y rehacer,
   modo claro y oscuro, accesible con teclado.
 - Exporta STL por pieza o por placa y un `LEEME.txt` con los ajustes del
   slicer, el montaje y todo lo que hay que comprar o cortar aparte.
@@ -150,7 +150,7 @@ npm run i18n           # comprobación de traducciones
 
 ```
 index.html, src/main.js, src/viewer.js   interfaz y vista 3D (three.js)
-src/i18n/                                idiomas: es.js (origen), en.js
+src/i18n/                                idiomas: es.js (origen), en.js, ru.js
 src/worker.js, src/engineClient.js       hilos de geometría
 src/engine/params.js                     parámetros, esquema de la interfaz y cotas
 src/engine/engine.js                     orquestador de piezas y ayudas de impresión
