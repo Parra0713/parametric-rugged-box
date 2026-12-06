@@ -861,7 +861,7 @@ function renderInfo() {
     const ref = state.ecoRef && state.ecoRef.sig === ecoSig() ? state.ecoRef.g : null;
     notes.append(el('div', { class: 'callout ok' }, el('h3', {}, ref ? t('info.eco.saved', { g: ref - g, pct: Math.round(100 * (1 - g / ref)) }) : t('info.eco.active')),
       kv([
-        ...(ref ? [[t('info.eco.weight'), `${ref} g → ${g} g`, true]] : []),
+        ...(ref ? [[t('info.eco.weight'), `${fmtN(ref)}${NB}${unitText('g')} → ${fmtN(g)}${NB}${unitText('g')}`, true]] : []),
         [t('info.eco.changes'), D.ecoChanges.length ? D.ecoChanges.map(tm).join(', ') : t('info.eco.none')],
         ...(D.ecoStiff != null ? [[t('info.eco.stiff'), t('info.eco.stiffVal', { pct: Math.round(100 * D.ecoStiff), low: D.ecoStiff < 0.6 }), D.ecoStiff >= 0.95]] : []),
         ...ecoSlicer(D),
@@ -953,7 +953,7 @@ function renderInfo() {
     el('table', { class: 'parts' }, el('tbody', {}, parts.map((p) => el('tr', {},
       el('td', {}, el('span', { class: 'sw', style: `background:${COLORS[p.id]}` }), `${pname(p)}${p.instances.length > 1 ? ` × ${p.instances.length}` : ''}`,
         el('div', { class: 'small' }, t(`mat.${p.id}`, null, p.material))),
-      el('td', {}, `${fmtN((p.volume / 1000).toFixed(1))}${NB}cm³`)))))));
+      el('td', {}, `${fmtN((p.volume / 1000).toFixed(1))}${NB}${unitText('cm3')}`)))))));
 
   // Registro de la construcción (también descargable para depurar).
   const logBtn = el('button', { class: 'sm' }, t('info.logDownload'));
