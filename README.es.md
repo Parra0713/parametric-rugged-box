@@ -1,6 +1,6 @@
 # Rugged Box
 
-[English](README.md) · **Español**
+[English](README.md) · **Español** · [Русский](README.ru.md)
 
 **Generador paramétrico de cajas de alta resistencia imprimibles en 3D (FDM).**
 Defines el espacio interior y obtienes, en tiempo real, una caja completa con
@@ -88,7 +88,7 @@ para imprimir **sin soportes y sin tornillería**.
 Abre **https://parra0713.github.io/parametric-rugged-box/?lang=es**. Nada se
 envía a ningún servidor: la caja se calcula en tu navegador y tus ajustes se
 guardan solo en él. El idioma sigue al de tu navegador; se cambia en la
-barra superior o con `?lang=es` / `?lang=en`.
+barra superior o con `?lang=es` / `?lang=en` / `?lang=ru`.
 
 ### Sin conexión
 

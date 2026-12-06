@@ -1,6 +1,6 @@
 # Rugged Box
 
-**English** · [Español](README.es.md)
+**English** · [Español](README.es.md) · [Русский](README.ru.md)
 
 **Parametric generator for 3D-printable rugged boxes (FDM).**
 Set the inside dimensions and get, in real time, a complete box with hinges,
@@ -87,7 +87,7 @@ self-locking latches, a watertight gasket and compartments, ready to print
 Open **https://parra0713.github.io/parametric-rugged-box/**. Nothing is sent
 to any server: the box is computed in your browser and your settings are
 only stored there. The language follows your browser; you can change it
-in the top bar or with `?lang=en` / `?lang=es`.
+in the top bar or with `?lang=en` / `?lang=es` / `?lang=ru`.
 
 ### Offline
 
