@@ -100,6 +100,8 @@ Cada tipo de dato tiene un único control, y se comporta como en el sistema:
 | Número | Deslizador + campo con unidad |
 | Acción | Botón con verbo («Exportar todo», «Añadir objetos…») |
 | Secciones del trabajo | Control segmentado (pestañas) |
+| Varias opciones a mano sin ocupar sitio | Botón con flecha (`.menubtn`) que abre un menú emergente: acciones o interruptores |
+| Explicación larga de un ajuste | Botón «?» junto a la etiqueta que abre su ficha ilustrada |
 
 - Los puntos suspensivos en un botón avisan de que pide algo más antes de
   actuar («Renombrar…», «Borrar…»).
@@ -107,6 +109,17 @@ Cada tipo de dato tiene un único control, y se comporta como en el sistema:
   nombres de archivo.
 - El orden de las pestañas es el del trabajo: caja → contenido → tapa →
   mecánica → impresión.
+- **Menús emergentes** («Mostrar», «Configuración»): popover nativo con
+  `popovertarget` (`menuFor` en main.js). Se cierran con clic fuera o Esc,
+  devuelven el foco al botón, las flechas recorren las opciones y el
+  contenido se crea al abrir y se borra al cerrar. Lo que se enciende y se
+  apaga son interruptores en filas, como en el Centro de control; si algo
+  queda oculto, el propio botón lo dice («Mostrar · 1 oculta»).
+- **Ayuda ampliada** (`src/help.js`): solo en los ajustes que de verdad se
+  prestan a confusión (20–30). La pista de una línea sigue debajo del
+  control; el «?» abre una ficha con un esquema sin texto (vale para todos
+  los idiomas, colores solo por clases `f-*`) y dos párrafos
+  (`help.<clave>`) que dicen qué hace, cuándo usarlo y qué se pierde.
 
 ## 8. Se informa sin interrumpir *(responsabilidad)*
 
@@ -143,6 +156,10 @@ Cada tipo de dato tiene un único control, y se comporta como en el sistema:
   fallo, no un detalle.
 - El movimiento explica un cambio (un interruptor que se desliza, una hoja
   que aparece) y dura 150–250 ms. Nada se mueve porque sí.
+  **Única excepción**: las ilustraciones de la ayuda (`fa-*`) son un bucle
+  lento (2–3 s) que enseña cómo se mueve o encaja una pieza; solo corren
+  mientras la ficha está abierta y, con «reducir movimiento», se ve la
+  figura fija, dibujada para entenderse sin animación.
 - El rendimiento es parte del diseño: el visor solo dibuja cuando algo
   cambia; al escribir en un campo no se repinta el panel; nada de trabajo
   pesado en el hilo de la interfaz.

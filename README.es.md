@@ -37,8 +37,10 @@ para imprimir **sin soportes y sin tornillería**.
   solos según el tamaño (de 20 a 380 mm).
 - Sellado con **junta de TPU impresa**, **cordón de filamento TPU de 1,75 mm**
   (no hay que imprimir la junta), laberinto doble o lengüeta simple.
-- Esquinas redondeadas u **octogonales**, nervios de esquina, **apilable** y
-  compatible con **Gridfinity** (placa base interior o pies).
+- Esquinas redondeadas u **octogonales**, nervios de esquina, **apilable**
+  (nervios rectos o el propio patrón de la tapa como nervios) y compatible
+  con **Gridfinity**: placa base interior, pies o las dos cosas, con la
+  altura justa para bins de N unidades.
 - Tapa lisa, hexagonal, estriada, reforzada o sci-fi, y **tu logo en SVG**,
   grabado o en relieve.
 - **Modo ahorro de material** con diseño nervado que conserva la rigidez.
@@ -69,8 +71,12 @@ para imprimir **sin soportes y sin tornillería**.
 **La aplicación**
 
 - Un único archivo `.html`: sin instalación y sin conexión a internet.
-- Vista 3D montada, en despiece o en placas, con apertura animada y corte de
-  sección.
+- Vista 3D montada, en despiece o en placas, con apertura animada, corte de
+  sección y un menú «Mostrar» para ocultar el suelo o cualquier pieza.
+- Guarda la configuración de la caja (ajustes, objetos y logo) en un archivo
+  y ábrela después, o copia un enlace.
+- Ayuda ilustrada y animada en los ajustes más confusos (el «?» junto a
+  cada uno).
 - Español, inglés y ruso (añadir otro idioma es sencillo), deshacer y rehacer,
   modo claro y oscuro, accesible con teclado.
 - Exporta STL por pieza o por placa y un `LEEME.txt` con los ajustes del

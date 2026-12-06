@@ -29,7 +29,7 @@ function run(name, p, { pins = true, bridges = false, stack = false } = {}) {
   const r = build(P, null, { normals: false });
   const D = derive(P);
   const H = hinges(D), L = latches(D);
-  const base = buildBase(D, H, L, []);
+  const base = buildBase(D, P, H, L, []);
   const lid = buildLid(D, P, H, L, null, []).lid;
   const res = [];
   res.push(...mechChecks(D, H, L, base, lid));
@@ -70,13 +70,18 @@ for (const [name, p] of [
   ['60×40', { innerL: 60, innerW: 40, baseDepth: 21, lidDepth: 9 }],
   ['120×80', {}],
   ['120×80 octógono', { cornerCut: 18 }],
-  ['160×100 + Gridfinity interior', { innerL: 168.5, innerW: 84.5, gridfinity: 'baseplate' }],
+  ['160×100 + Gridfinity interior', { innerL: 168.5, innerW: 84.5, gfPlate: true }],
   ['200×140 tapa mínima', { innerL: 200, innerW: 140, baseDepth: 45, lidMin: true }],
   // Bases poco profundas: antes el pie de apilado se comía bisagra y cierres.
   ['20×20 base 5 + tapa mínima', { innerL: 20, innerW: 20, baseDepth: 5, lidMin: true }],
   ['40×30 base 8', { innerL: 40, innerW: 30, baseDepth: 8, lidDepth: 5 }],
   ['120×80 base 10', { baseDepth: 10, lidDepth: 5 }],
   ['250×170 base 12', { innerL: 250, innerW: 170, baseDepth: 12, lidDepth: 6 }],
+  // Nervios con el patrón de la tapa (issue #3): el pie lleva sus ranuras.
+  ['120×80 nervios hexagonales', { stackRibs: 'pattern', pattern: 'hex' }],
+  ['120×80 octógono nervios cruzados', { cornerCut: 18, stackRibs: 'pattern', pattern: 'cross' }],
+  ['160×100 nervios de circuito', { innerL: 160, innerW: 100, stackRibs: 'pattern', pattern: 'circuit' }],
+  ['60×40 nervios estriados', { innerL: 60, innerW: 40, baseDepth: 21, lidDepth: 9, stackRibs: 'pattern', pattern: 'stripes' }],
 ]) run(`apilable ${name}`, { ...p, stackable: true }, { bridges: true, stack: true });
 
 console.log(`\n${fails ? '✘' : '✔'} ${checks} comprobaciones, ${fails} fallos`);

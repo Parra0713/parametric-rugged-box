@@ -5,7 +5,8 @@
  */
 import { DEFAULTS, SCHEMA, TABS, BED_PRESETS, VERSION, migrate, contentModes } from './engine/params.js';
 import { EngineClient } from './engineClient.js';
-import { Viewer } from './viewer.js';
+import { Viewer, partGroup } from './viewer.js';
+import { hasFig, figSVG, HELP_ALIAS } from './help.js';
 import { parseSVG, placeSVG } from './svg.js';
 import { transformVerts, hull2D, fitAngle, tiltChoose, packPlates, rotatedExtent } from './bedfit.js';
 import { stlBinary, mergeMeshes, zipStore, download } from './export.js';
@@ -45,7 +46,11 @@ function loadParams() {
   return P;
 }
 
-const ui = (() => { try { return { tab: 'caja', expert: false, open: {}, ...JSON.parse(safeGet(STORE_UI) || '{}') }; } catch { return { tab: 'caja', expert: false, open: {} }; } })();
+// Preferencias de la interfaz: pestaña, ajustes avanzados, grupos abiertos,
+// suelo visible y piezas ocultas en el visor.
+const UI0 = { tab: 'caja', expert: false, open: {}, grid: true, hidden: [] };
+const ui = (() => { try { return { ...UI0, ...JSON.parse(safeGet(STORE_UI) || '{}') }; } catch { return { ...UI0 }; } })();
+if (!Array.isArray(ui.hidden)) ui.hidden = [];
 const saveUi = () => safeSet(STORE_UI, JSON.stringify(ui));
 
 const state = {
@@ -86,6 +91,8 @@ const saveObjects = () => safeSet(STORE_OBJS, JSON.stringify(state.objects.map((
 
 const engine = new EngineClient();
 const viewer = new Viewer(document.getElementById('viewport'));
+viewer.setGrid(ui.grid !== false);
+viewer.hidden = new Set(ui.hidden);
 const mq = matchMedia('(prefers-color-scheme: dark)');
 viewer.setTheme(mq.matches);
 mq.addEventListener?.('change', (e) => viewer.setTheme(e.matches));
@@ -237,6 +244,9 @@ function buildParams() {
   const scroll = root.scrollTop;
   for (const k of Object.keys(controls)) delete controls[k];
   root.innerHTML = '';
+  // Capa de las fichas de ayuda (popover): fuera de las etiquetas, para que un
+  // clic dentro de la ficha no active el interruptor del ajuste.
+  helpLayer = root.appendChild(el('div', { class: 'help-layer' }));
   // Pestañas (el flujo de trabajo, de izquierda a derecha) como control
   // segmentado + interruptor de ajustes avanzados.
   const bar = el('div', { class: 'seg', role: 'tablist', 'aria-label': t('ui.sections') }, TABS.map((tb) => { const id = tb[0]; return (
@@ -270,11 +280,34 @@ function buildParams() {
   lastVis = visSig();
 }
 let lastVis = '';
+let helpLayer = null;
+
+/**
+ * Ayuda ampliada (issue #4): botón «?» junto a la etiqueta que abre una ficha
+ * con un esquema animado y una explicación más larga. Solo en los ajustes
+ * que la tienen (ilustración en help.js y texto `help.<clave>`).
+ */
+function helpButton(it, label) {
+  const hk = HELP_ALIAS[it.k] ?? it.k;
+  if (!hasFig(hk) || !has(`help.${hk}`)) return null;
+  const id = `help-${it.k}`;
+  const btn = el('button', { type: 'button', class: 'help', popovertarget: id, 'aria-haspopup': 'dialog', 'aria-expanded': 'false',
+    'aria-label': t('help.about', { name: label }), title: t('help.about', { name: label }) }, '?');
+  // Se nombra con su título (no con aria-label: repetiría el del control).
+  const pop = el('div', { id, class: 'menu help-pop material', popover: '', role: 'dialog', 'aria-labelledby': `${id}-t` });
+  helpLayer.append(pop);
+  menuFor(btn, pop, () => {
+    pop.innerHTML = figSVG(hk);
+    pop.append(el('h4', { id: `${id}-t` }, label), ...[].concat(t(`help.${hk}`)).map((x) => el('p', {}, x)));
+  });
+  return btn;
+}
 
 function control(g, it) {
   const v = state.P[it.k];
   const label = itemText(g, it), hintTxt = itemText(g, it, 'hint');
   const hint = hintTxt ? el('div', { class: 'hint' }, hintTxt) : null;
+  const help = helpButton(it, label);
   if (it.type === 'range') {
     const range = el('input', { type: 'range', min: it.min, max: it.max, step: it.step, value: v, 'aria-label': label });
     const num = el('input', { type: 'number', min: it.min, max: it.max, step: it.step, value: v, inputmode: 'decimal', 'aria-label': `${label}${it.unit ? ` (${unitText(it.unit)})` : ''}` });
@@ -299,19 +332,19 @@ function control(g, it) {
     num.addEventListener('change', () => sync(num.value, num));
     controls[it.k] = { el: range, set: (x) => { range.value = x; num.value = x; paintRange(range); } };
     return el('div', { class: 'field' },
-      el('div', { class: 'lbl' }, label, it.cal ? calTag(it.k) : null),
+      el('div', { class: 'lbl' }, label, help, it.cal ? calTag(it.k) : null),
       el('span', { class: 'num' }, num, it.unit ? el('span', { class: 'unit', 'aria-hidden': 'true' }, unitText(it.unit)) : null), range, hint);
   }
   if (it.type === 'select') {
     const sel = el('select', { 'aria-label': label }, it.options.map(([val, txt]) => el('option', { value: val, ...(String(val) === String(v) ? { selected: '' } : {}) }, optionText(g, it, val, txt))));
     sel.addEventListener('change', () => setParam(it.k, sel.value));
     controls[it.k] = { el: sel, set: (x) => { sel.value = x; } };
-    return el('div', { class: 'field sel' }, el('div', { class: 'lbl' }, label), sel, hint);
+    return el('div', { class: 'field sel' }, el('div', { class: 'lbl' }, label, help), sel, hint);
   }
   const cb = el('input', { type: 'checkbox', class: 'switch', role: 'switch', ...(v ? { checked: '' } : {}) });
   cb.addEventListener('change', () => setParam(it.k, cb.checked));
   controls[it.k] = { el: cb, set: (x) => { cb.checked = !!x; } };
-  return el('label', { class: 'field tog' }, el('span', { class: 'lbl' }, label), cb, hint);
+  return el('label', { class: 'field tog' }, el('span', { class: 'lbl' }, label, help), cb, hint);
 }
 
 /* ------------------------------------------------------------------ */
@@ -445,8 +478,10 @@ function gridfinitySnap() {
       state.P[k] = n * 42 + 0.5;
       controls[k]?.set(state.P[k]);
     }
-    setParam('gridfinity', state.P.gridfinity === 'off' ? 'baseplate' : state.P.gridfinity);
-    controls.gridfinity?.set(state.P.gridfinity);
+    // Sin nada de Gridfinity elegido, lo natural es la placa interior.
+    if (!state.P.gfPlate && !state.P.gfFeet) state.P.gfPlate = true;
+    setParam('gfPlate', state.P.gfPlate);
+    controls.gfPlate?.set(state.P.gfPlate);
   });
   return b;
 }
@@ -616,6 +651,7 @@ function apply(msg, r, full) {
   state.result = msg.r;
   state.layout = computeLayout(msg.r);
   if (!state.calibView) viewer.setData(msg.r, state.layout, bed(), contentPolys());
+  updateShowBtn();
   const tris = msg.r.parts.reduce((s, p) => s + p.tris * p.instances.length, 0);
   if (full) {
     updateContent();
@@ -1267,7 +1303,7 @@ async function exportZip() {
       files.push({ name: `${t('file.platesDir')}/${t('file.plate', { n: k + 1 })}.stl`, data: stlBinary(mg.xyz, mg.tri, `plate ${k + 1}`) });
     });
     files.push({ name: t('file.readme'), data: readme(r, layout) });
-    files.push({ name: t('file.params'), data: JSON.stringify(state.P, null, 2) });
+    files.push({ name: t('file.params'), data: JSON.stringify(configData(), null, 2) });
     files.push({ name: t('file.inner'), data: JSON.stringify(r.D.inner, null, 2) });
     const I = r.D.inner;
     const zipName = `rugged-box_${I.L}x${I.W}x${I.closedHeight}.zip`;
@@ -1376,6 +1412,152 @@ async function exportSingles() {
 }
 
 /* ------------------------------------------------------------------ */
+/*  Menús emergentes: «Mostrar» (suelo y piezas) y «Configuración»    */
+/* ------------------------------------------------------------------ */
+/*
+ * Botón con popovertarget + popover nativo: el navegador se ocupa de abrir y
+ * cerrar (clic fuera, Esc) y de devolver el foco al botón. El contenido se
+ * crea al abrir y se elimina al cerrar; las flechas recorren las opciones.
+ */
+function placeMenu(btn, menu) {
+  const r = btn.getBoundingClientRect(), m = menu.getBoundingClientRect();
+  const left = Math.min(innerWidth - m.width - 8, Math.max(8, r.left + r.width / 2 - m.width / 2));
+  const up = r.top - m.height - 8, down = r.bottom + 8;
+  // En la barra del visor (abajo) se abre hacia arriba; en la cabecera, hacia abajo.
+  const top = btn.closest('.toolbar') ? (up >= 8 ? up : down) : (down + m.height <= innerHeight - 8 ? down : Math.max(8, up));
+  menu.style.left = `${Math.round(left)}px`; menu.style.top = `${Math.round(top)}px`;
+}
+function menuFor(btn, menu, fill) {
+  menu.addEventListener('beforetoggle', (e) => { if (e.newState === 'open') fill(); });
+  menu.addEventListener('toggle', (e) => {
+    const open = e.newState === 'open';
+    btn.setAttribute('aria-expanded', String(open));
+    if (open) { placeMenu(btn, menu); menu.querySelector('input, button')?.focus(); } else menu.replaceChildren();
+  });
+  menu.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    const items = [...menu.querySelectorAll('input, button')];
+    const i = items.indexOf(document.activeElement);
+    items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus();
+    e.preventDefault();
+  });
+}
+/** Fila con interruptor (estilo Centro de control: el estado se ve en el propio interruptor). */
+function menuSwitch(label, on, onChange, color) {
+  const cb = el('input', { type: 'checkbox', class: 'switch', role: 'switch', ...(on ? { checked: '' } : {}) });
+  const row = el('label', { class: 'menu-row' + (on ? '' : ' off') }, color ? el('span', { class: 'sw', style: `background:${color}` }) : null, el('span', { class: 'lbl' }, label), cb);
+  cb.addEventListener('change', () => { row.classList.toggle('off', !cb.checked); onChange(cb.checked); });
+  return row;
+}
+
+/* --- Mostrar: suelo y piezas --- */
+const GROUPS = ['base', 'lid', 'latch', 'gasket', 'pins', 'insert', 'insertLid', 'orgPanel'];
+/** Grupos de piezas del modelo actual, en orden de montaje. */
+const shownGroups = () => { const parts = state.result?.parts || []; return GROUPS.filter((g) => parts.some((p) => partGroup(p.id) === g)); };
+function setHidden(list) {
+  ui.hidden = list; saveUi();
+  viewer.setHidden(list);
+  updateShowBtn();
+}
+function updateShowBtn() {
+  const n = shownGroups().filter((g) => ui.hidden.includes(g)).length;
+  $('#btnShowText').textContent = n ? t('ui.showHidden', { n }) : t('ui.show');
+  $('#btnShow').classList.toggle('on', !!n || ui.grid === false);
+}
+function fillShowMenu() {
+  const m = $('#showMenu');
+  m.replaceChildren(menuSwitch(t('ui.ground'), ui.grid !== false, (v) => { ui.grid = v; saveUi(); viewer.setGrid(v); updateShowBtn(); }));
+  const groups = shownGroups();
+  // «Mostrar todas» solo cuando hay algo oculto (aparece y desaparece al momento).
+  const sep = el('hr'), all = el('button', { class: 'menu-item', onclick: () => {
+    setHidden([]); fillShowMenu(); placeMenu($('#btnShow'), m); m.querySelector('input')?.focus();
+  } }, t('ui.showAll'));
+  const sync = () => { sep.hidden = all.hidden = !groups.some((g) => ui.hidden.includes(g)); };
+  if (groups.length) {
+    m.append(el('hr'), el('div', { class: 'menu-sub' }, t('ui.parts')));
+    for (const g of groups) {
+      const p = state.result.parts.find((x) => partGroup(x.id) === g);
+      m.append(menuSwitch(t(`show.${g}`), !ui.hidden.includes(g),
+        (v) => { setHidden(v ? ui.hidden.filter((x) => x !== g) : [...ui.hidden, g]); sync(); }, COLORS[p.id]));
+    }
+  }
+  m.append(sep, all);
+  sync();
+}
+menuFor($('#btnShow'), $('#showMenu'), fillShowMenu);
+
+/* --- Configuración: guardar y abrir la caja (ajustes, objetos y logo) --- */
+// La calibración no viaja: es de la impresora (perfil propio), no de la caja.
+const CONFIG_KIND = 'rugged-box-config';
+function configData() {
+  const params = {};
+  for (const [k, v] of Object.entries(state.P)) if (!CAL_KEYS.includes(k)) params[k] = v;
+  return { kind: CONFIG_KIND, version: VERSION, params,
+    objects: state.objects.map(({ name, text, qty }) => ({ name, text, qty })),
+    logo: state.svgText ? { name: state.svgName, text: state.svgText } : null };
+}
+function exportConfig() {
+  const name = t('file.config', { l: fmtFile(state.P.innerL), w: fmtFile(state.P.innerW) });
+  download(JSON.stringify(configData(), null, 2), name, 'application/json');
+  toast(t('config.saved', { name }));
+}
+const fmtFile = (v) => Math.round(v);
+/** Lee un archivo de configuración (o el parámetros.json de un ZIP) y lo aplica; se puede deshacer. */
+async function importConfig(file) {
+  let o = null;
+  try { o = JSON.parse(await file.text()); } catch { o = null; }
+  const own = o && o.kind === CONFIG_KIND;
+  const raw = own ? o.params : o;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) { toast(t('config.badFile', { name: file.name }), { kind: 'err' }); return; }
+  const saved = migrate(raw);
+  const P = { ...DEFAULTS };
+  let n = 0;
+  for (const k of Object.keys(DEFAULTS)) {
+    if (k in saved && !CAL_KEYS.includes(k) && typeof saved[k] === typeof DEFAULTS[k]) { P[k] = saved[k]; n++; }
+  }
+  if (!n) { toast(t('config.badFile', { name: file.name }), { kind: 'err' }); return; }
+  // Objetos y logo (solo en el formato propio; un parámetros.json no los trae).
+  const objects = [], skipped = [];
+  for (const x of own && Array.isArray(o.objects) ? o.objects : []) {
+    try { objects.push({ name: String(x.name), text: String(x.text), qty: Math.max(1, Math.min(50, Math.round(Number(x.qty) || 1))), raw: parseContentSVG(String(x.text)) }); }
+    catch { skipped.push(String(x?.name ?? '?')); }
+  }
+  let logo = null;
+  if (own && o.logo?.text) { try { logo = { raw: parseSVG(String(o.logo.text)), text: String(o.logo.text), name: String(o.logo.name || '') }; } catch { skipped.push(String(o.logo.name || 'SVG')); } }
+  const prev = { objects: state.objects, raw: state.svgRaw, text: state.svgText, name: state.svgName };
+  const setContent = (objs, lg) => {
+    state.objects = objs; saveObjects();
+    state.svgRaw = lg?.raw ?? null; state.svgText = lg?.text ?? ''; state.svgName = lg?.name ?? '';
+    if (state.svgText) safeSet(STORE_SVG, JSON.stringify({ name: state.svgName, text: state.svgText })); else safeDel(STORE_SVG);
+  };
+  remember();
+  state.P = P;
+  applyProfile();                       // las tolerancias siguen siendo las de la impresora
+  if (own) setContent(objects, logo);
+  buildParams(); runPack(true); schedule(); persistSoon();
+  toast(t('config.loaded', { name: file.name, skipped: skipped.length }), { action: t('ui.undo'), onAction: () => {
+    if (own) setContent(prev.objects, prev);
+    undo();
+  } });
+}
+async function copyLink() {
+  const url = location.href.split('#')[0] + '#' + encodeURIComponent(JSON.stringify(diffFromDefaults()));
+  try { await navigator.clipboard.writeText(url); toast(t('config.linkCopied')); }
+  catch { toast(t('config.linkFailed'), { kind: 'err' }); }
+}
+function fillConfigMenu() {
+  const m = $('#configMenu');
+  const file = el('input', { type: 'file', accept: '.json,application/json', hidden: '' });
+  file.addEventListener('change', () => { const f = file.files[0]; m.hidePopover(); if (f) importConfig(f); });
+  m.replaceChildren(
+    el('button', { class: 'menu-item', onclick: () => { m.hidePopover(); exportConfig(); } }, t('config.save')),
+    el('button', { class: 'menu-item', onclick: () => file.click() }, t('config.open')),
+    el('button', { class: 'menu-item', onclick: () => { m.hidePopover(); copyLink(); } }, t('config.copyLink')),
+    el('hr'), el('div', { class: 'menu-note' }, t('config.note')), file);
+}
+menuFor($('#btnConfig'), $('#configMenu'), fillConfigMenu);
+
+/* ------------------------------------------------------------------ */
 /*  Barra del visor                                                   */
 /* ------------------------------------------------------------------ */
 $('#modeSeg').addEventListener('click', (e) => {
@@ -1447,6 +1629,7 @@ langSel.addEventListener('change', () => setLang(langSel.value));
 onLang(() => {
   langSel.value = lang();
   translateStatic();
+  updateShowBtn();
   buildParams();
   if (state.result && shown.full) renderInfo(); else if (state.objects.length) updateContent();
   showStatusInfo();
@@ -1464,7 +1647,7 @@ schedule();
 // Asidero para las pruebas de interfaz (tests/ui.e2e.mjs): estado, visor e
 // historial, y un recuento de lo que debe mantenerse estable (fugas).
 window.__rugged = {
-  state, viewer, setParam, contentChanged, buildParams, hist, undo, redo, toast,
+  state, viewer, setParam, contentChanged, buildParams, hist, undo, redo, toast, configData, importConfig,
   stats: () => ({
     geometries: viewer.renderer.info.memory.geometries,
     textures: viewer.renderer.info.memory.textures,

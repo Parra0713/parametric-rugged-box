@@ -22,6 +22,9 @@ const COLORS = {
 
 const fromCols = (a) => new THREE.Matrix4().fromArray(a);
 
+/** Grupo de visibilidad de una pieza: pasadores y tapones van juntos. */
+export const partGroup = (id) => (id === 'hingePin' || id === 'latchPin' || id === 'cap' ? 'pins' : id);
+
 export class Viewer {
   constructor(el) {
     this.el = el;
@@ -61,6 +64,8 @@ export class Viewer {
     this.mode = 'assembled';
     this.open = 0;
     this.showInner = false;
+    this.showGrid = true;          // suelo (rejilla) en las vistas montada y despiece
+    this.hidden = new Set();       // grupos de piezas ocultos (partGroup)
     this.data = null;
     this.layout = null;
     this.geoms = {};
@@ -143,6 +148,9 @@ export class Viewer {
   setMode(m) { this.mode = m; this.rebuild(); this.fit(); }
   setOpen(t) { this.open = t; this.rebuild(); }
   setInterior(on) { this.showInner = on; this.rebuild(); }
+  setGrid(on) { this.showGrid = on; this.grid.visible = on && this.mode !== 'print'; this.requestRender(); }
+  /** Oculta los grupos de piezas indicados (el resto se muestra). */
+  setHidden(groups) { this.hidden = new Set(groups); this.rebuild(); }
 
   setSection(on, pos) {
     this.clipOn = on;
@@ -159,6 +167,7 @@ export class Viewer {
   }
 
   addMesh(p, m4) {
+    if (this.hidden.has(partGroup(p.id))) return null;
     const mesh = new THREE.Mesh(this.geoms[p.key], this.material(p.id));
     mesh.matrixAutoUpdate = false;
     mesh.matrix.copy(m4);
@@ -272,7 +281,7 @@ export class Viewer {
         this.root.add(e);
       }
     }
-    this.grid.visible = true;
+    this.grid.visible = this.showGrid;
     this.requestRender();
   }
 
@@ -297,7 +306,7 @@ export class Viewer {
       this.root.add(edge);
       for (const it of plate.items) {
         const p = byId[it.partId];
-        if (!p) continue;
+        if (!p || this.hidden.has(partGroup(p.id))) continue;
         const place = new THREE.Matrix4().makeTranslation(ox + it.tx, it.ty, 0)
           .multiply(new THREE.Matrix4().makeRotationZ(it.angle * Math.PI / 180));
         this.addMesh(p, place.clone().multiply(fromCols(p.print)));

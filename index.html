@@ -31,6 +31,7 @@
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m12.5 4.5 4 4-4 4M16 8.5H8.5a4.5 4.5 0 0 0 0 9H11" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </button>
       </div>
+      <button id="btnConfig" class="plain menubtn" popovertarget="configMenu" aria-haspopup="true" aria-expanded="false" title="Guardar o abrir la configuración de la caja" data-i18n-title="ui.configTitle"><span data-i18n="ui.config">Configuración</span><svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="m3 4.5 3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       <button id="btnReset" class="plain" title="Volver a los valores iniciales (se puede deshacer)" data-i18n="ui.reset" data-i18n-title="ui.resetTitle">Restablecer</button>
       <button id="btnStl" data-i18n="ui.stlPerPart">STL por pieza</button>
       <button id="btnZip" class="primary" data-i18n="ui.exportAll">Exportar todo</button>
@@ -58,9 +59,13 @@
         <label class="tgl"><input type="checkbox" id="inner" /><span data-i18n="ui.interior">Espacio útil</span></label>
         <label class="tgl"><input type="checkbox" id="section" /><span data-i18n="ui.section">Corte</span></label>
         <input type="range" id="sectionPos" class="mini-range" min="-150" max="150" step="0.5" value="0" aria-label="Posición del corte" data-i18n-aria="ui.sectionPos" hidden />
+        <button id="btnShow" class="sm menubtn" popovertarget="showMenu" aria-haspopup="true" aria-expanded="false" title="Mostrar u ocultar el suelo y las piezas" data-i18n-title="ui.showTitle"><span id="btnShowText" data-i18n="ui.show">Mostrar</span><svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="m3 4.5 3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
         <button id="btnFit" class="sm" title="Encuadrar la caja en la vista" data-i18n="ui.fit" data-i18n-title="ui.fitTitle">Encuadrar</button>
       </div>
     </section>
+
+    <div class="menu material" id="showMenu" popover aria-label="Mostrar" data-i18n-aria="ui.show"></div>
+    <div class="menu material" id="configMenu" popover aria-label="Configuración" data-i18n-aria="ui.config"></div>
 
     <aside class="panel info" id="info" aria-label="Resultado" data-i18n-aria="ui.result"></aside>
   </main>

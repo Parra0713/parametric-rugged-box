@@ -56,7 +56,7 @@ const ellipse = (L, W) => Array.from({ length: 48 }, (_, i) => {
 const VARIANTS = [
   ['octógono', (L, W) => ({ cornerCut: Math.round(0.2 * Math.min(L, W)) })],
   ['apilable', () => ({ stackable: true })],
-  ['gridfinity interior', () => ({ gridfinity: 'baseplate' })],
+  ['gridfinity interior', () => ({ gfPlate: true })],
   ['laberinto + tapa mínima', () => ({ sealMode: 'labyrinth', lidMin: true })],
   ['inserto en blanco + tapa', () => ({ insertMode: 'blank', lidMode: 'blank' })],
   ['inserto con alojamiento', (L, W) => ({ insertMode: 'pockets', contentPolys: [ellipse(L, W)] })],
@@ -112,7 +112,16 @@ cases.push({ name: 'ahorro M estándar', p: { eco: true } });
 cases.push({ name: 'ahorro S filamento', p: { innerL: 60, innerW: 40, baseDepth: 21, lidDepth: 9, eco: true } });
 cases.push({ name: 'ahorro XS 25×25', p: { innerL: 25, innerW: 25, baseDepth: 12, lidDepth: 5, eco: true } });
 cases.push({ name: 'ahorro L inclinada', p: { innerL: 240, innerW: 170, baseDepth: 40, lidDepth: 15, eco: true } });
-cases.push({ name: 'ahorro apilable + laberinto + Gridfinity', p: { stackable: true, sealMode: 'labyrinth', gridfinity: 'baseplate', innerL: 168.5, innerW: 84.5, eco: true } });
+// Nervios de apilado con el patrón de la tapa y Gridfinity combinado.
+cases.push({ name: 'apilable nervios hexagonales', p: { stackable: true, stackRibs: 'pattern', pattern: 'hex' } });
+cases.push({ name: 'apilable octógono nervios radiales', p: { stackable: true, stackRibs: 'pattern', pattern: 'radial', cornerCut: 18 } });
+cases.push({ name: 'apilable XS nervios hexagonales', p: { innerL: 25, innerW: 25, baseDepth: 12, lidDepth: 5, stackable: true, stackRibs: 'pattern', pattern: 'hex' } });
+cases.push({ name: 'Gridfinity pies M', p: { gfFeet: true, innerL: 150, innerW: 100 } });
+cases.push({ name: 'Gridfinity pies nervado', p: { gfFeet: true, innerL: 168.5, innerW: 84.5, eco: true, ecoDesign: 'rib', cornerRibs: true } });
+cases.push({ name: 'Gridfinity pies octógono', p: { gfFeet: true, innerL: 200, innerW: 120, cornerCut: 25 } });
+cases.push({ name: 'Gridfinity pies + placa 3u', p: { gfPlate: true, gfFeet: true, gfUnits: 3, innerL: 168.5, innerW: 84.5 } });
+cases.push({ name: 'Gridfinity octógono pies + placa', p: { gfPlate: true, gfFeet: true, innerL: 200, innerW: 120, cornerCut: 25 } });
+cases.push({ name: 'ahorro apilable + laberinto + Gridfinity', p: { stackable: true, sealMode: 'labyrinth', gfPlate: true, innerL: 168.5, innerW: 84.5, eco: true } });
 cases.push({ name: 'ahorro organizador herramienta + inserto', p: { innerL: 200, innerW: 100, baseDepth: 30, bandProud: 2.4, lidMode: 'org', orgCols: 6, orgRows: 3, orgMinL: 33, orgMinW: 32, orgDepth: 26, insertMode: 'blank', eco: true } });
 // Modo ahorro nervado (piel de 3 líneas + nervios verticales): mismos criterios.
 const rib = { eco: true, ecoDesign: 'rib' };
@@ -195,7 +204,7 @@ for (const c of cases) {
   // Mismas cotas que usó el motor (si predijo impresión inclinada, con tiltAdd).
   const D = derive(r.D.tilted ? { ...P, _tilted: true } : P);
   const H = hinges(D), L = latches(D);
-  const base = buildBase(D, H, L, []);
+  const base = buildBase(D, P, H, L, []);
   const lid = buildLid(D, P, H, L, null, []).lid;
   const vClosed = base.intersect(lid).volume();
   check(vClosed < 0.05, `cerrada: ${vClosed.toFixed(3)} mm³`);

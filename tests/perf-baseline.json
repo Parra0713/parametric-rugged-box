@@ -1,152 +1,164 @@
 {
   "caja por defecto": {
-    "draft": 73,
-    "lid": 75,
+    "draft": 69,
+    "lid": 66,
     "cont": 15,
-    "preview": 335
+    "preview": 296
   },
   "XS 25×25": {
-    "draft": 36,
+    "draft": 35,
     "lid": 34,
     "cont": 10,
-    "preview": 158
+    "preview": 132
   },
   "grande inclinada": {
-    "draft": 73,
-    "lid": 75,
-    "cont": 15,
-    "preview": 1541
+    "draft": 71,
+    "lid": 83,
+    "cont": 18,
+    "preview": 1636
   },
   "apilable": {
-    "draft": 84,
-    "lid": 68,
-    "cont": 20,
-    "preview": 310
+    "draft": 64,
+    "lid": 58,
+    "cont": 13,
+    "preview": 293
   },
   "octógono": {
-    "draft": 107,
-    "lid": 109,
+    "draft": 100,
+    "lid": 100,
     "cont": 13,
-    "preview": 445
+    "preview": 425
   },
   "patrón hex + relieve": {
-    "draft": 91,
-    "lid": 96,
-    "cont": 13,
-    "preview": 369
+    "draft": 94,
+    "lid": 106,
+    "cont": 17,
+    "preview": 384
   },
   "laberinto + tapa mínima": {
-    "draft": 78,
-    "lid": 72,
+    "draft": 70,
+    "lid": 65,
     "cont": 13,
-    "preview": 266
+    "preview": 251
   },
   "pasadores impresos": {
-    "draft": 69,
-    "lid": 69,
-    "cont": 13,
-    "preview": 290
+    "draft": 66,
+    "lid": 61,
+    "cont": 12,
+    "preview": 272
   },
   "Gridfinity": {
-    "draft": 110,
-    "lid": 85,
-    "cont": 13,
-    "preview": 557
+    "draft": 101,
+    "lid": 82,
+    "cont": 12,
+    "preview": 501
   },
   "inserto en blanco + tapa": {
-    "draft": 88,
-    "lid": 81,
-    "cont": 27,
-    "preview": 383
+    "draft": 76,
+    "lid": 76,
+    "cont": 25,
+    "preview": 327
   },
   "inserto con alojamiento": {
-    "draft": 134,
-    "lid": 96,
-    "cont": 59,
-    "preview": 732
+    "draft": 120,
+    "lid": 116,
+    "cont": 87,
+    "preview": 763
   },
   "organizador tapa única": {
-    "draft": 117,
-    "lid": 102,
+    "draft": 98,
+    "lid": 93,
     "cont": 13,
-    "preview": 451
+    "preview": 422
   },
   "organizador por celda": {
-    "draft": 179,
-    "lid": 191,
-    "cont": 13,
-    "preview": 612
+    "draft": 204,
+    "lid": 233,
+    "cont": 15,
+    "preview": 715
   },
   "herramienta completa": {
-    "draft": 165,
-    "lid": 163,
-    "cont": 74,
-    "preview": 767
+    "draft": 148,
+    "lid": 148,
+    "cont": 69,
+    "preview": 620
   },
   "ahorro de material": {
-    "draft": 60,
-    "lid": 58,
-    "cont": 14,
-    "preview": 219
+    "draft": 65,
+    "lid": 62,
+    "cont": 15,
+    "preview": 216
   },
   "ahorro + herramienta": {
-    "draft": 161,
+    "draft": 143,
     "lid": 138,
-    "cont": 67,
-    "preview": 555
+    "cont": 71,
+    "preview": 505
   },
   "ahorro nervado": {
-    "draft": 84,
-    "lid": 69,
-    "cont": 12,
-    "preview": 287
+    "draft": 74,
+    "lid": 71,
+    "cont": 13,
+    "preview": 334
   },
   "nervado + herramienta": {
-    "draft": 169,
-    "lid": 161,
+    "draft": 191,
+    "lid": 182,
     "cont": 18,
-    "preview": 651
+    "preview": 614
   },
   "nervado rígido + herramienta": {
-    "draft": 187,
-    "lid": 191,
+    "draft": 213,
+    "lid": 209,
     "cont": 18,
-    "preview": 838
+    "preview": 887
   },
   "compartimentos en la base": {
-    "draft": 117,
-    "lid": 91,
-    "cont": 19,
-    "preview": 539
+    "draft": 101,
+    "lid": 96,
+    "cont": 18,
+    "preview": 543
   },
   "compartimentos base + tapa": {
-    "draft": 143,
-    "lid": 152,
+    "draft": 137,
+    "lid": 133,
     "cont": 18,
-    "preview": 659
+    "preview": 633
   },
   "traba magnética por fila": {
-    "draft": 172,
-    "lid": 176,
-    "cont": 16,
-    "preview": 692
+    "draft": 141,
+    "lid": 171,
+    "cont": 17,
+    "preview": 669
   },
   "herramienta + imanes por celda": {
-    "draft": 494,
-    "lid": 506,
-    "cont": 78,
-    "preview": 1900
+    "draft": 563,
+    "lid": 553,
+    "cont": 74,
+    "preview": 2245
   },
   "huecos en la tapa": {
-    "draft": 176,
-    "lid": 158,
-    "cont": 72,
-    "preview": 1146
+    "draft": 149,
+    "lid": 152,
+    "cont": 71,
+    "preview": 1049
   },
   "junta de cordón": {
-    "draft": 73,
-    "lid": 77,
-    "cont": 14,
-    "preview": 301
+    "draft": 67,
+    "lid": 65,
+    "cont": 12,
+    "preview": 278
+  },
+  "Gridfinity pies + placa 4u": {
+    "draft": 149,
+    "lid": 88,
+    "cont": 15,
+    "preview": 627
+  },
+  "apilable con nervios hexagonales": {
+    "draft": 121,
+    "lid": 76,
+    "cont": 12,
+    "preview": 383
   }
 }

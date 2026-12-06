@@ -141,6 +141,43 @@ const nRows = await page.locator('dialog.sheet .list > div').count();
 await page.locator('dialog.sheet button:has-text("Hecho")').click();
 check(nRows >= 5 && await noDialogs(page), `«STL por pieza»: ${nRows} piezas listadas; al cerrar no queda nada`);
 
+/* 4b. Menús «Mostrar» y «Configuración» ---------------------------- */
+console.log('\nMostrar piezas y suelo; guardar y abrir la configuración');
+const meshes = () => page.evaluate(() => window.__rugged.viewer.root.children.filter((c) => c.isMesh).length);
+await page.click('#btnShow');
+const until = (fn) => page.waitForFunction(fn, null, { timeout: 2000 }).then(() => true, () => false);
+check(await until(() => document.querySelector('#showMenu').matches(':popover-open') && document.querySelector('#btnShow').getAttribute('aria-expanded') === 'true'
+  && document.activeElement?.closest('#showMenu') !== null), '«Mostrar» abre su menú con el foco dentro');
+await page.locator('#showMenu .menu-row').first().click();
+check(await page.evaluate(() => !window.__rugged.viewer.grid.visible), 'el interruptor «Suelo» oculta la rejilla');
+const m0 = await meshes();
+await page.locator('#showMenu .menu-row:has-text("Tapa")').first().click();
+check(await meshes() < m0 && /1/.test(await page.textContent('#btnShow')), `ocultar la tapa la quita del visor (${m0} → ${await meshes()} mallas) y el botón lo dice`);
+check(await page.isVisible('#showMenu button:has-text("Mostrar todas")'), '«Mostrar todas las piezas» aparece en cuanto hay algo oculto');
+await page.locator('#showMenu button:has-text("Mostrar todas")').click();
+await page.locator('#showMenu .menu-row').first().click();
+check(await meshes() === m0 && await page.evaluate(() => window.__rugged.viewer.grid.visible), 'todo vuelve a verse');
+await page.keyboard.press('Escape');
+check(await until(() => !document.querySelector('#showMenu').matches(':popover-open') && !document.querySelector('#showMenu').children.length
+  && document.activeElement?.id === 'btnShow'), 'Esc cierra el menú, lo vacía y devuelve el foco al botón');
+const cfg = await page.evaluate(() => JSON.stringify(window.__rugged.configData()));
+await page.evaluate(() => window.__rugged.setParam('innerL', 177));
+await page.evaluate((txt) => window.__rugged.importConfig(new File([txt], 'caja.json')), cfg);
+await page.waitForFunction(() => document.querySelector('.toast')?.textContent.includes('caja.json'));
+check(await P(page, 'innerL') !== 177 && JSON.parse(cfg).kind === 'rugged-box-config', 'abrir una configuración guardada recupera la caja');
+await page.locator('.toast button:has-text("Deshacer")').last().click();
+check(await P(page, 'innerL') === 177, '«Deshacer» tras abrirla devuelve la caja anterior');
+await page.evaluate(() => window.__rugged.importConfig(new File(['no es json'], 'x.json')));
+check(await page.evaluate(() => [...document.querySelectorAll('.toast.err')].some((n) => n.textContent.includes('x.json'))), 'un archivo que no es una configuración lo dice sin tocar nada');
+await tab(page, 'caja');
+const nHelp = await page.locator('#params button.help').count();
+await page.locator('#params button.help').first().click();
+check(nHelp >= 3 && await until(() => { const p = document.querySelector('.help-pop:popover-open'); return !!p && !!p.querySelector('svg.help-fig') && p.querySelectorAll('p').length >= 1; }),
+  `el «?» abre la ficha con ilustración y explicación (${nHelp} ajustes con ayuda en Caja)`);
+await page.keyboard.press('Escape');
+check(await until(() => !document.querySelector('.help-pop:popover-open') && [...document.querySelectorAll('.help-pop')].every((p) => !p.children.length)), 'Esc cierra la ficha y la vacía');
+check(await noDialogs(page), 'sin diálogos del navegador');
+
 /* 5. Accesibilidad ------------------------------------------------- */
 console.log('\nPara todo el mundo');
 for (const t of ['caja', 'contenido', 'tapa', 'mecanica', 'impresion']) {

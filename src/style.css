@@ -38,6 +38,9 @@
   --knob: #ffffff;
   --r-s: 6px; --r-m: 10px; --r-l: 14px;
   --ease: cubic-bezier(0.25, 0.1, 0.25, 1);
+  /* Ilustraciones de la ayuda (mismos tonos que el visor) */
+  --fig-base: #5b6167; --fig-tpu: #1fa596; --fig-metal: #a9adb1; --fig-latch: #e8b10c;
+  --fig-insert: #7fb3d5; --fig-panel: #5fb3a1; --fig-aid: #4da3ff; --fig-obj: #ffb347;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -58,6 +61,7 @@
     --material: rgba(44, 44, 46, 0.78);
     --shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.1), 0 8px 28px rgba(0, 0, 0, 0.5);
     --knob: #f5f5f7;
+    --fig-base: #7c848b;
   }
 }
 
@@ -275,6 +279,99 @@ input[type=checkbox]:not(.switch), input[type=radio] { accent-color: var(--accen
 .tgl input:checked + span { background: var(--accent-fill); color: var(--on-accent); }
 .tgl input:focus-visible + span { outline: 3px solid color-mix(in srgb, var(--accent-fill) 60%, transparent); outline-offset: 2px; }
 
+/* ---------- Menús emergentes (popover anclado a su botón) ---------- */
+.menubtn { display: inline-flex; align-items: center; gap: 4px; }
+.menubtn .chev { width: 12px; height: 12px; transition: transform 0.15s var(--ease); }
+.menubtn[aria-expanded="true"] .chev { transform: rotate(180deg); }
+.menu {
+  position: fixed; inset: auto; margin: 0; border: 0; padding: 6px; min-width: 232px; max-width: min(320px, calc(100vw - 16px));
+  max-height: min(70vh, 520px); overflow: auto; border-radius: var(--r-m); color: var(--text); font-size: 13px;
+}
+.menu:popover-open { animation: menu-in 0.18s var(--ease); }
+@keyframes menu-in { from { opacity: 0; transform: translateY(4px) scale(0.98); } }
+.menu-sub { padding: 6px 8px 2px; font-size: 12px; color: var(--text-2); }
+.menu hr { border: 0; border-top: 1px solid var(--line); margin: 6px 4px; }
+.menu-row { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 8px; border-radius: var(--r-s); cursor: pointer; }
+.menu-row:hover { background: var(--fill); }
+.menu-row .lbl { flex: 1; }
+.menu-row .sw { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.menu-row.off .lbl { color: var(--text-2); }
+.menu button.menu-item { display: flex; width: 100%; justify-content: flex-start; background: transparent; color: var(--text); font-weight: 400; padding: 0 8px; min-height: 36px; }
+.menu button.menu-item:hover { background: var(--fill); }
+.menu .menu-note { padding: 2px 8px 6px; font-size: 12px; color: var(--text-2); }
+
+/* ---------- Ayuda ampliada de un ajuste (botón «?» + ficha ilustrada) ---------- */
+button.help {
+  position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none;
+  width: 20px; height: 20px; min-height: 0; padding: 0; margin-left: 6px; border-radius: 50%;
+  background: var(--fill); color: var(--text-2); font-size: 12px; font-weight: 600; vertical-align: 1px;
+}
+button.help::after { content: ""; position: absolute; inset: -8px; }   /* zona táctil mayor que el dibujo */
+button.help:hover, button.help[aria-expanded="true"] { background: var(--accent-fill); color: var(--on-accent); }
+.help-pop { width: 320px; padding: 12px 14px 14px; }
+.help-pop h4 { margin: 10px 0 6px; font-size: 15px; font-weight: 600; }
+.help-pop p { margin: 0 0 8px; line-height: 1.45; color: var(--text); }
+.help-pop p:last-child { margin-bottom: 0; }
+.help-fig { display: block; width: 100%; height: auto; border-radius: var(--r-s); background: var(--fill); }
+.help-fig .f-base, .help-fig .f-basefill { fill: var(--fig-base); }
+.help-fig .f-lid, .help-fig .f-lidfill { fill: var(--accent-fill); }
+.help-fig .f-acc { fill: var(--accent); }
+.help-fig .f-obj { fill: var(--fig-obj); opacity: 0.85; }
+.help-fig .f-dim, .help-fig .f-dimbold { fill: none; stroke: var(--accent); stroke-width: 1.6; stroke-linecap: round; }
+.help-fig .f-dimbold { stroke-width: 3; }
+.help-fig .f-bed { fill: none; stroke: var(--text-2); stroke-width: 1.4; stroke-dasharray: 4 3; }
+.help-fig .f-ghost { fill: none; stroke: var(--err); stroke-width: 1.6; stroke-dasharray: 5 3; }
+.help-fig .f-line { fill: none; stroke: var(--text-2); stroke-width: 1.4; }
+.help-fig .f-dashed { stroke-dasharray: 5 3; }
+.help-fig .f-line-x { fill: var(--fig-base); stroke: var(--surface); stroke-width: 1; }
+.help-fig .f-line-x.f-dashed { fill: none; stroke: var(--text-2); }
+.help-fig .f-band { fill: none; stroke: var(--accent); stroke-width: 2.4; }
+.help-fig .f-rib { fill: var(--surface); opacity: 0.85; }
+.help-fig .f-hexrib { fill: none; stroke: var(--surface); stroke-width: 3; opacity: 0.9; }
+.help-fig .f-plate { fill: var(--fig-metal); }
+.help-fig .f-bin { fill: var(--fig-insert); stroke: var(--surface); stroke-width: 1; }
+.help-fig .f-insert { fill: var(--fig-insert); }
+.help-fig .f-hole { fill: var(--surface); }
+.help-fig .f-panel { fill: var(--fig-panel); }
+.help-fig .f-pin, .help-fig .f-pinfill { fill: var(--fig-metal); }
+.help-fig .f-pinline { fill: var(--fig-tpu); }
+.help-fig .f-magnet { fill: var(--fig-metal); stroke: var(--text); stroke-width: 0.8; }
+.help-fig .f-tpu { fill: var(--fig-tpu); }
+.help-fig .f-latch { fill: var(--fig-latch); }
+.help-fig .f-aid { fill: var(--fig-aid); opacity: 0.75; }
+.help-fig .f-txt { fill: var(--text-2); font-size: 11px; font-weight: 600; }
+.help-fig .f-oktxt { fill: var(--ok); }
+.help-fig .f-errtxt { fill: var(--err); }
+.help-fig .f-shrink { fill: none; stroke: var(--surface); stroke-width: 1.4; opacity: 0.9; }
+.help-fig .f-vgroove { fill: none; stroke: var(--accent); stroke-width: 1.6; }
+.help-fig .f-vline { fill: none; stroke: var(--text); stroke-width: 2; opacity: 0.35; }
+.help-fig .f-errline { fill: none; stroke: var(--err); stroke-width: 2.4; stroke-linecap: round; }
+.help-fig .f-okline { fill: none; stroke: var(--ok); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+/* Animaciones ilustrativas (excepción documentada en la guía: bucle lento solo
+   mientras la ficha está abierta; con movimiento reducido se ve la figura fija). */
+.help-fig [class^="fa-"] { transform-box: fill-box; transform-origin: center; }
+.help-fig .fa-squash { transform-origin: bottom; animation: fa-squash 2.6s var(--ease) infinite; }
+.help-fig .fa-fade { animation: fa-fade 2.6s var(--ease) infinite; }
+.help-fig .fa-pop { animation: fa-pop 2.6s var(--ease) infinite; }
+.help-fig .fa-pulse { animation: fa-pulse 1.8s var(--ease) infinite; }
+.help-fig .fa-drop { animation: fa-drop 2.6s var(--ease) infinite; }
+.help-fig .fa-swing { transform-origin: left center; animation: fa-swing 3s var(--ease) infinite; }
+.help-fig .fa-slide { animation: fa-slide 2.6s var(--ease) infinite; }
+.help-fig .fa-press { animation: fa-drop 2.6s var(--ease) infinite; }
+.help-fig .fa-squeeze { animation: fa-squeeze 2.6s var(--ease) infinite; }
+.help-fig .fa-swingLatch { transform-origin: top center; animation: fa-latch 2.6s var(--ease) infinite; }
+.help-fig .fa-sag { animation: fa-sag 2.6s var(--ease) infinite; }
+@keyframes fa-squash { 0%, 15% { transform: scaleY(2.2); } 55%, 100% { transform: none; } }
+@keyframes fa-fade { 0%, 15% { opacity: 1; } 55%, 100% { opacity: 0.15; } }
+@keyframes fa-pop { 0%, 15% { opacity: 0; transform: scale(0.6); } 50%, 100% { opacity: 1; transform: none; } }
+@keyframes fa-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+@keyframes fa-drop { 0%, 15% { transform: translateY(-12px); } 55%, 100% { transform: none; } }
+@keyframes fa-swing { 0%, 15%, 100% { transform: none; } 50%, 70% { transform: rotate(-55deg); } }
+@keyframes fa-slide { 0%, 15% { transform: translateX(-180px); } 60%, 100% { transform: none; } }
+@keyframes fa-squeeze { 0%, 15% { transform: none; } 55%, 100% { transform: scaleY(0.75); } }
+@keyframes fa-latch { 0%, 15% { transform: rotate(30deg); } 55%, 100% { transform: none; } }
+@keyframes fa-sag { 0%, 15% { transform: none; } 55%, 100% { transform: translateY(7px); } }
+
 .busy {
   position: absolute; top: 12px; right: 12px; display: flex; align-items: center; gap: 8px;
   font-size: 12px; color: var(--text-2); padding: 6px 12px; border-radius: 999px;
@@ -392,6 +489,8 @@ dialog.sheet[open] { animation: sheet-in 0.2s var(--ease); }
 @media (pointer: coarse) {
   button, select { min-height: 44px; }
   button.sm, .seg button, .tgl span { min-height: 36px; }
+  .menu-row, .menu button.menu-item { min-height: 44px; }
+  button.help { width: 28px; height: 28px; min-height: 0; }
   .num { min-height: 36px; }
   .num input { font-size: 16px; }             /* evita el zoom de iOS al enfocar */
   select { font-size: 16px; }

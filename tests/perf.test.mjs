@@ -75,7 +75,7 @@ for (const [name, p] of splitCases) {
 /* 3. Vista rápida --------------------------------------------------- */
 console.log('\nVista rápida');
 for (const [name, p] of [['normal', {}], ['apilable octógono', { stackable: true, cornerCut: 15, innerL: 160, innerW: 90 }],
-  ['XS 20×20', { innerL: 20, innerW: 20, baseDepth: 15, lidDepth: 5 }], ['Gridfinity', { gridfinity: 'baseplate', innerL: 168.5, innerW: 84.5 }]]) {
+  ['XS 20×20', { innerL: 20, innerW: 20, baseDepth: 15, lidDepth: 5 }], ['Gridfinity', { gfPlate: true, innerL: 168.5, innerW: 84.5 }]]) {
   const P = { ...DEFAULTS, ...p };
   const d = build({ ...P, quality: 'draft', innerW: (P.innerW || 80) + 0.25 }, null);
   const f = build({ ...P, quality: 'preview', innerW: (P.innerW || 80) + 0.5 }, null);

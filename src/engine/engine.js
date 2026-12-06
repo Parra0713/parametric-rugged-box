@@ -20,8 +20,8 @@ import { rrOffset, grooveCut, tongues, gasket, stackLines, ring } from './seal.j
 import { hinges, knuckleSpans } from './hinge.js';
 import { latches } from './latch.js';
 import { printedPin, filamentCap, filamentLength } from './pins.js';
-import { gridfinityFeet } from './gridfinity.js';
-import { lidRelief, patternArea } from './pattern.js';
+import { gridfinityFeet, gridfinityEnvelope } from './gridfinity.js';
+import { lidRelief, patternArea, stackRibSection } from './pattern.js';
 import { baseInsert, lidInsert } from './insert.js';
 import { orgMech, orgPanel, orgCavity } from './organizer.js';
 import { ORG } from './orgLayout.js';
@@ -152,17 +152,12 @@ function wallRibAxes(D) {
 /* ================================================================ */
 /*  Base                                                            */
 /* ================================================================ */
-function buildBase(D, H, L, report) {
+function buildBase(D, P, H, L, report) {
   const rr = (d) => rrOffset(D, d);
   const { t, Hb, F, bo, floor } = D;
 
-  // Chaflán interior limitado si hay placa Gridfinity (los bins de los
-  // bordes no deben chocar con él).
-  let fc = D.fc;
-  if (D.gfPlate) {
-    const m = D.cham > 0 ? 0 : Math.min((D.Li - D.gfNx * 42) / 2, (D.Wi - D.gfNy * 42) / 2) + 0.25;
-    fc = Math.max(0, Math.min(fc, m - 0.1));
-  }
+  // Chaflán interior: ya limitado por la placa Gridfinity y ampliado por los pies (derive).
+  const fc = D.fc;
   const ft = D.floorTop;
 
   const chB = D.stack ? D.chB : 0.5;
@@ -178,7 +173,10 @@ function buildBase(D, H, L, report) {
     prism(rr(0), ft + fc, Hb + 1),
     fc > 0 ? frustum(rr(-fc), ft, rr(0), ft + fc) : prism(rr(0), ft, ft + fc + 0.01),
   ]);
-  const shell = unionAll([outer, band]);
+  // Con pies: el fondo solo apoya sobre ellos; todo lo de fuera sube a 45°.
+  const feetEnv = D.gfFeet ? gridfinityEnvelope(D, Hb + 1) : null;
+  const onFeet = (m) => (feetEnv ? m.intersect(feetEnv) : m);
+  const shell = onFeet(unionAll([outer, band]));
   let core = shell.subtract(cavity);
   if (D.gfPlate) core = core.subtract(gridfinitySockets(D));
 
@@ -209,6 +207,7 @@ function buildBase(D, H, L, report) {
       D.gfFeet ? prism(rr(F), 0, chB) : frustum(rr(F - chB), 0, rr(F), chB),
       prism(rr(F), chB, Hb),
     ]).intersect(prism(cornerZones(D).subtract(rr(t - 0.3)), -1, Hb + 1));   // solo por fuera de la pared
+    bump = onFeet(bump);
     for (const z of grooves) bump = bump.subtract(vGroove(D, F, z));
     core = core.add(bump);
   }
@@ -220,6 +219,7 @@ function buildBase(D, H, L, report) {
       D.gfFeet ? prism(rr(F), 0, chB) : frustum(rr(F - chB), 0, rr(F), chB),
       prism(rr(F), chB, Hb),
     ]).intersect(prism(wallRibZone(D), -1, Hb + 1)).subtract(wallRibAxes(D));
+    rib = onFeet(rib);
     for (const z of grooves) rib = rib.subtract(vGroove(D, F, z));
     core = core.add(rib);
   }
@@ -265,8 +265,21 @@ function buildBase(D, H, L, report) {
     const channel = frustum(rr(a), -0.01, rr(a - D.hf - 0.01), D.hf)
       .subtract(prism(rr(D.sFoot), -1, D.hf + 1));
     body = body.subtract(channel);
-    const slots = stackLines(D, D.gwS, 400);
-    if (slots) body = body.subtract(prism(slots.intersect(rr(D.sFoot + 1)), -1, D.hf));
+    // Ranuras del pie = nervios de la tapa de abajo + holgura. Con nervios
+    // del patrón (hexágonos…) el pie queda en islas: las de menos de 2
+    // líneas de ancho se quitan (no se imprimirían bien y no apoyan nada).
+    let slots;
+    if (D.stackRibs.mode === 'pattern') {
+      const ribs = stackRibSection(D, P);
+      if (ribs) {
+        const foot = rr(D.sFoot);
+        const g = (D.gwS - D.rw) / 2;
+        const o = D.lw + 0.15;              // quita cuñas de menos de ~1.2 mm (radiales)
+        const keep = foot.subtract(ribs.offset(g, 'Miter', 2)).offset(-o, 'Round', 2, 12).offset(o, 'Round', 2, 12);
+        slots = rr(D.sFoot + 1).subtract(keep.intersect(foot));
+      }
+    } else slots = stackLines(D, D.gwS, 400)?.intersect(rr(D.sFoot + 1));
+    if (slots) body = body.subtract(prism(slots, -1, D.hf));
   }
   if (D.gfFeet) body = body.add(gridfinityFeet(D));
   return body;
@@ -804,7 +817,7 @@ export function build(P, svg, opt = {}) {
         report.push(...baseCache.report);
       } else {
         const rep = [];
-        const base = buildBase(D, H, L, rep);
+        const base = buildBase(D, P, H, L, rep);
         baseSolid = base;
         report.push(...rep);
         bp = part('base', 'Base', base, {
@@ -815,7 +828,7 @@ export function build(P, svg, opt = {}) {
       stage('base');
       // El sólido ya construido (las orejas cortan su huella): solo se rehace
       // si la base salió de la caché.
-      addAids(D, P, bp, () => baseSolid || buildBase(D, H, L, []), normals);
+      addAids(D, P, bp, () => baseSolid || buildBase(D, P, H, L, []), normals);
       parts.push(bp);
       stage('ayudas base');
       release(m0);
@@ -1106,7 +1119,10 @@ const LID_ONLY = new Set(['orgDepth', 'orgScoop', 'pattern', 'relief', 'patternD
 function baseKey(P, normals) {
   const o = {};
   for (const k of Object.keys(P).sort()) if (!LID_ONLY.has(k)) o[k] = P[k];
-  return JSON.stringify(o) + normals + (P.insertMode === 'org' && P.orgLatch === 'magnet' ? `hc${P.holeComp}` : '');
+  // Con nervios de apilado del patrón, el pie de la base lleva sus ranuras.
+  const pat = P.stackable && P.stackRibs === 'pattern'
+    ? JSON.stringify(['pattern', 'patternSize', 'patternRib', 'patternMargin', 'stripeAngle', 'patternSeed'].map((k) => P[k])) : '';
+  return JSON.stringify(o) + normals + pat + (P.insertMode === 'org' && P.orgLatch === 'magnet' ? `hc${P.holeComp}` : '');
 }
 /* ---------------- Caché de la tapa ---------------- */
 // Simétrica a la de la base: estos parámetros no cambian la malla de la tapa

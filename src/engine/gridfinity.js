@@ -28,6 +28,20 @@ function foot(seg) {
 /** Matriz de pies nx × ny centrada bajo la caja. */
 export function gridfinityFeet(D) {
   const f = foot(D.seg);
-  const out = D.gfCells.map(([x, y]) => f.translate([x, y, 0]));
+  const out = D.gfFeetCells.map(([x, y]) => f.translate([x, y, 0]));
   return unionAll(out);
+}
+
+/**
+ * Envolvente de apoyo sobre los pies: en cada altura z (desde la cara de
+ * arriba de los pies) el contorno de los pies crecido z mm. Lo que quede
+ * fuera colgaría a más de 45°: el fondo de la caja se recorta con esto y
+ * gana un chaflán que nace de los pies (sin repisa volando).
+ */
+export function gridfinityEnvelope(D, h) {
+  // Celda entera (42 mm, sin redondeo): las vecinas se tocan sin muesca; solo
+  // las esquinas exteriores de la rejilla vuelan 1.5 mm sobre el radio del pie.
+  const top = roundRect(42, 42, 0, D.seg);
+  const grown = top.offset(h, 'Miter', 4);   // caras planas: sin astillas contra el radio de la pared
+  return unionAll(D.gfFeetCells.map(([x, y]) => frustum(top.translate([x, y]), -0.01, grown.translate([x, y]), h)));
 }

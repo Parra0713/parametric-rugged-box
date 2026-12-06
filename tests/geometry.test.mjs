@@ -29,15 +29,17 @@ function rotX(man, deg, y, z) {
 const cases = [
   { name: 'S 60×40 (filamento)', p: { innerL: 60, innerW: 40, baseDepth: 21, lidDepth: 9 } },
   { name: 'M 120×80 TPU', p: {} },
-  { name: 'M laberinto + Gridfinity interior', p: { sealMode: 'labyrinth', gridfinity: 'baseplate', innerL: 168.5, innerW: 84.5 } },
-  { name: 'M pies Gridfinity', p: { gridfinity: 'feet', innerL: 150, innerW: 100 } },
+  { name: 'M laberinto + Gridfinity interior', p: { sealMode: 'labyrinth', gfPlate: true, innerL: 168.5, innerW: 84.5 } },
+  { name: 'M pies Gridfinity', p: { gfFeet: true, innerL: 150, innerW: 100 } },
   { name: 'L 260×180×(63+27)', p: { innerL: 260, innerW: 180, baseDepth: 63, lidDepth: 27, pattern: 'cross' } },
   { name: 'M estriado relieve', p: { pattern: 'stripes', relief: 'emboss' } },
   { name: 'L plana 300×200 + radio 15', p: { innerL: 300, innerW: 200, baseDepth: 28, lidDepth: 12, innerR: 15 } },
   { name: 'Estrecha 20×172 (girada)', p: { innerL: 20, innerW: 172, baseDepth: 31, lidDepth: 3, wall: 1.2, floor: 1.2, top: 1.2, bandH: 4 } },
   { name: 'Apilable + tapa mínima + circuito', p: { stackable: true, lidMin: true, pattern: 'circuit' } },
   { name: 'Sci-fi radial grabado', p: { pattern: 'radial' } },
-  { name: 'Octógono 200×120 + Gridfinity interior', p: { innerL: 200, innerW: 120, cornerCut: 25, gridfinity: 'baseplate' } },
+  { name: 'Apilable con nervios hexagonales', p: { stackable: true, stackRibs: 'pattern', pattern: 'hex' } },
+  { name: 'Gridfinity pies + placa + 4u', p: { gfPlate: true, gfFeet: true, gfUnits: 4, innerL: 168.5, innerW: 84.5 } },
+  { name: 'Octógono 200×120 + Gridfinity interior', p: { innerL: 200, innerW: 120, cornerCut: 25, gfPlate: true } },
   { name: 'Octógono + apilable + pies', p: { innerL: 160, innerW: 90, cornerCut: 15, stackable: true } },
   { name: 'Mini 30×25', p: { innerL: 30, innerW: 25, baseDepth: 15, lidDepth: 5 } },
   { name: 'Mini 35×35 tapa mínima', p: { innerL: 35, innerW: 35, baseDepth: 12, lidMin: true } },
@@ -62,7 +64,7 @@ for (const c of cases) {
   // Geometría cruda para colisiones (sin pies: no afectan).
   const D = derive(P);
   const H = hinges(D), L = latches(D);
-  const base = buildBase(D, H, L, []);
+  const base = buildBase(D, P, H, L, []);
   const lid = buildLid(D, P, H, L, c.svg || null, []).lid;
 
   const closed = base.intersect(lid).volume();

@@ -271,6 +271,40 @@ function cellsFor(D, P, area, kind) {
 }
 
 /**
+ * Nervios de la interfaz de apilado: sección 2D dentro del marco (marco
+ * interno). La usan la tapa (nervios de altura hs) y la base de la caja de
+ * encima (ranuras del pie = nervios + holgura), así que encajan por
+ * construcción.
+ *  - 'lines': nervios rectos paralelos al lado largo (D.stackRibs.ys).
+ *  - 'pattern': las paredes del patrón de la tapa son los nervios, con el
+ *    ancho de nervio como mínimo (D.rw, 3 líneas). Patrones de celdas
+ *    (hexagonal, estriado, cruzado): nervio = lo que queda entre celdas; de
+ *    trazos (circuito, radial): nervio = el trazo.
+ * En los dos casos `limitBridges` añade un nervio recto donde un hueco
+ * pasaría de maxBridge: la piel de la tapa nunca queda volando.
+ */
+export function stackRibSection(D, P) {
+  const inner = rrOffset(D, D.frameIn);
+  const area = inner.offset(-0.01);
+  let ribs = null;
+  if (D.stackRibs.mode === 'pattern') {
+    const Q = { ...P, patternRib: D.stackRibs.w };
+    const cells = cellsFor(D, Q, area, D.pattern);
+    if (cells && !cells.isEmpty()) {
+      const lineArt = D.pattern === 'circuit' || D.pattern === 'radial';
+      ribs = lineArt ? cells.intersect(area) : area.subtract(cells);
+    }
+  } else {
+    ribs = stackLines(D, D.rw, 400);
+    ribs = ribs ? ribs.intersect(area) : null;
+  }
+  const free = ribs ? inner.subtract(ribs) : inner;
+  const lim = limitBridges(free, D.maxBridge, D.stackRibs.w);
+  if (lim.split) ribs = inner.subtract(lim.cs || CS());
+  return ribs && !ribs.isEmpty() ? ribs : null;
+}
+
+/**
  * Relieve final de la tapa (marco interno).
  *
  * Modo apilable: la tapa se imprime boca abajo, así que su cara superior es la
@@ -287,21 +321,17 @@ export function lidRelief(D, P, svg) {
 
   if (D.stack) {
     // Interfaz de apilado: marco con cara exterior a 45° (continúa el bisel
-    // del borde de la tapa: asiento cónico) + nervios paralelos al lado
-    // largo, altura hs. Impresa boca abajo, marco y nervios apoyan en la cama
-    // y la piel solo puentea entre nervios (≤ 0.8·maxBridge: sin soportes).
+    // del borde de la tapa: asiento cónico) + nervios de altura hs. Impresa
+    // boca abajo, marco y nervios apoyan en la cama y la piel solo puentea
+    // entre nervios (≤ maxBridge: sin soportes). Nervios rectos o, con
+    // `stackRibs: 'pattern'`, el propio patrón de la tapa (stackRibSection).
     const o0 = D.t - D.db;                         // cara exterior del marco en zTop
     const inner = rrOffset(D, D.frameIn);
     const frame = frustum(rrOffset(D, o0), zTop - 0.01, rrOffset(D, o0 - D.hs), zTop + D.hs)
       .subtract(prism(inner, zTop - 1, zTop + D.hs + 1));
-    let ribs = stackLines(D, D.rw, 400);
-    ribs = ribs ? ribs.intersect(inner.offset(-0.01)) : null;
-    // Garantía: cualquier zona entre nervios más ancha que el límite (p. ej.
-    // en un octógono) recibe un nervio extra.
-    const free = ribs ? inner.subtract(ribs) : inner;
-    const lim = limitBridges(free, D.maxBridge, D.rw);
-    if (lim.split) ribs = inner.subtract(lim.cs || CS());
-    if (D.pattern !== 'smooth' || logo) warn.push(Msg('warn.stackNoPattern'));
+    const ribs = stackRibSection(D, P);
+    if (D.stackRibs.mode === 'pattern') { if (logo) warn.push(Msg('warn.stackNoLogo')); }
+    else if (D.pattern !== 'smooth' || logo) warn.push(Msg('warn.stackNoPattern'));
     return { cut: null, add: ribs ? frame.add(prism(ribs, zTop - 0.01, zTop + D.hs)) : frame, warn };
   }
 

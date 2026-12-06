@@ -45,7 +45,8 @@ registro interno del motor) y `logs/sweep-latest.json` (resumen). **Ejecuta
 | `src/bedfit.js`, `src/optimizer.js` | Cama: rotación/diagonal/inclinación; optimizador "imprimir plana". |
 | `src/content.js` | SVG calcado del contenido (unidades reales, recorte máx. de esquina). |
 | `src/packer.js` | Acomodo automático de varios objetos (gravedad sobre rejilla de 1 mm, giros 90/180/270°, huecos para dedos compartibles, prefiere cajas que quepan planas). Pura JS. |
-| `src/main.js`, `viewer.js`, `worker.js` | UI, vista three.js (render bajo demanda), hilo de geometría. |
+| `src/main.js`, `viewer.js`, `worker.js` | UI, vista three.js (render bajo demanda), hilo de geometría. Menús «Mostrar» (suelo y grupos de piezas, `partGroup`) y «Configuración» (guardar/abrir JSON `rugged-box-config`, copiar enlace). |
+| `src/help.js` | Ayuda ampliada: esquemas SVG animados (`FIGS`) de 20–30 ajustes; su texto es `help.<clave>` en cada idioma. |
 | `src/style.css`, `docs/GUIA-INTERFAZ.md` | Variables de diseño y componentes; la guía de interfaz (obligatoria, ver abajo). |
 | `src/engine/orgLayout.js`, `organizer.js` | Compartimentos en tapa y base: `contentModes(P)` (qué lleva cada mitad), `orgBase(P, lw, side)` (dimensionado, en `derive`), `orgLayout(D, P, side)` → `D.org` (tapa) / `D.orgB` (base): celdas, ejes, tapas interiores, pozos, imanes. Geometría: `orgCavity(D, O, zB)`, `orgMech(D, O)` (bloques, pilares, cortes) y `orgPanel(D, O, p)`. |
 | `src/engine/calib.js`, `src/calibProfile.js` | Test de holguras: `calibPlan` (puro), `buildCalibration` (probetas, hilo R), `applyResults` (puro); perfiles persistentes. |
@@ -276,6 +277,28 @@ registro interno del motor) y `logs/sweep-latest.json` (resumen). **Ejecuta
   poder llegar a su sitio. Ver `tests/lib/assembly.mjs` (`pinChecks`). La
   cabeza del pasador impreso va en `headSide` (params.js); con `side > 0` la
   instancia se gira 180° en Z.
+- **Gridfinity**: dos interruptores independientes, `gfFeet` (pies, rejilla
+  sobre el contorno EXTERIOR → `D.gfFeetCells`) y `gfPlate` (placa interior,
+  contorno interior → `D.gfCells`, `D.gfNx/gfNy`); se pueden combinar. El
+  antiguo `gridfinity: 'off'|'baseplate'|'feet'` lo convierte `migrate` y
+  `gfWant(P)` lo sigue aceptando. `gfUnits` (> 0) re-deriva `D.Hb` para
+  bins de N·7 mm (+ `GF_LIP` 4.4 si `gfLip`) que apoyan en el fondo de los
+  huecos (`floorTop − gbH`) con `GF_TOP_CLR` de margen; la base sola aloja
+  el bin (el hueco de la tapa no cuenta, tampoco en `inner.gridfinity.units`).
+  Con pies, el fondo fuera de la rejilla sube a 45° desde ellos:
+  `gridfinityEnvelope` (celdas de 42 crecidas a inglete) recorta la carcasa,
+  la banda y los nervios (NO la mecánica: la recortaría). `derive` amplía
+  `D.fc` (búsqueda binaria; con placa, tope = distancia de las celdas al
+  contorno) para dejar ≥ 1.2 mm de suelo sobre el chaflán, engruesa el
+  suelo si no basta (`snap.gfFloor`) y sube `DbMin` para que las orejetas
+  nazcan por encima del chaflán (`gfCut`). La tapa conserva el chaflán del
+  usuario (`fcUser`).
+- **Nervios de apilado** (`stackRibs`): `D.stackRibs.mode` 'lines' |
+  'pattern'. `stackRibSection(D, P)` (pattern.js) da la MISMA sección a la
+  tapa (nervios) y a la base de encima (ranuras = nervios + (gwS − rw)/2;
+  islas del pie de < 2 líneas fuera). Con 'pattern' la base depende del
+  patrón: `baseKey` añade sus parámetros. `limitBridges` garantiza que
+  ningún hueco entre nervios pase de `maxBridge`.
 - Evita importaciones circulares (p. ej. `pattern.js` ↔ `engine.js`): las
   utilidades compartidas van en `seal.js` o `geo.js`.
 

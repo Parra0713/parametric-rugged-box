@@ -76,8 +76,12 @@ export const DEFAULTS = {
   layerH: 0.2,          // altura de capa
 
   // --- Ecosistema ---
-  gridfinity: 'off',    // 'off' | 'baseplate' (bins dentro) | 'feet' (caja sobre placa)
+  gfFeet: false,        // pies Gridfinity bajo la caja (va sobre una placa base)
+  gfPlate: false,       // placa base Gridfinity dentro (bins dentro); combinable con los pies
+  gfUnits: 0,           // altura interior para bins de N unidades de 7 mm (0 = la de los ajustes)
+  gfLip: true,          // los bins llevan labio de apilado (+4.4 mm)
   stackable: false,     // apilable: la base de una encaja sobre la tapa de otra
+  stackRibs: 'lines',   // nervios de apilado: 'lines' (rectos) | 'pattern' (el patrón de la tapa)
 
   // --- Tapa artística ---
   pattern: 'hex',       // 'smooth' | 'hex' | 'stripes' | 'cross' | 'circuit' | 'radial'
@@ -220,8 +224,13 @@ export function migrate(saved) {
     s.baseDepth = Math.round(s.innerH * (1 - f));
     s.lidDepth = Math.round(s.innerH * f);
   }
-  if (s.gridfinity === true) s.gridfinity = 'feet';
-  if (s.gridfinity === false) s.gridfinity = 'off';
+  // v7.5: dos interruptores (pies y placa interior) en vez de un selector.
+  if (s.gridfinity !== undefined) {
+    const g = s.gridfinity === true ? 'feet' : s.gridfinity;
+    if (s.gfFeet === undefined) s.gfFeet = g === 'feet' || g === 'both';
+    if (s.gfPlate === undefined) s.gfPlate = g === 'baseplate' || g === 'both';
+    delete s.gridfinity;
+  }
   if (s.patternSize === 12) s.patternSize = 11.5;   // antiguo valor por defecto (celda > 10 mm)
   // v7.3: un selector por mitad en vez de `lidOrg` / `insertLid`.
   if (s.lidMode === undefined && (s.lidOrg || s.insertLid)) s.lidMode = s.lidOrg ? 'org' : 'blank';
@@ -266,6 +275,7 @@ const FILL_OPTIONS = [['off', 'Nada'], ['blank', 'Inserto en blanco'], ['pockets
 const COVER_OPTIONS = [['single', 'Una para todos los compartimentos'], ['row', 'Una por fila'], ['cell', 'Una por compartimento'], ['none', 'Sin tapa interior']];
 const orgOn = (side) => (P) => contentModes(P)[side] === 'org';
 const insOn = (side) => (P) => ['blank', 'pockets'].includes(contentModes(P)[side]);
+const patOn = (P) => P.pattern !== 'smooth' && (!P.stackable || P.stackRibs === 'pattern');
 const anyInsert = (P) => insOn('base')(P) || insOn('lid')(P);
 const anyPockets = (P) => { const m = contentModes(P); return m.base === 'pockets' || m.lid === 'pockets'; };
 const anyOrgCover = (P) => { const m = contentModes(P); return (m.base === 'org' && P.orgBCover !== 'none') || (m.lid === 'org' && P.orgCover !== 'none'); };
@@ -275,7 +285,7 @@ export const SCHEMA = [
   { tab: 'caja', id: 'size', group: 'Medidas interiores', items: [
     { k: 'innerL', label: 'Largo', type: 'range', min: 20, max: 400, step: 0.5, unit: 'mm', hint: 'Espacio útil, sin paredes' },
     { k: 'innerW', label: 'Ancho', type: 'range', min: 20, max: 400, step: 0.5, unit: 'mm' },
-    { k: 'baseDepth', label: 'Profundidad de la base', type: 'range', min: 5, max: 250, step: 0.5, unit: 'mm' },
+    { k: 'baseDepth', label: 'Profundidad de la base', type: 'range', min: 5, max: 250, step: 0.5, unit: 'mm', when: (P) => !(P.gfPlate && P.gfUnits > 0) },
     { k: 'lidDepth', label: 'Profundidad de la tapa', type: 'range', min: 0, max: 120, step: 0.5, unit: 'mm' },
     { k: 'lidMin', label: 'Tapa lo más plana posible', type: 'toggle', hint: 'Para objetos que quedan a ras del borde' },
   ]},
@@ -298,8 +308,14 @@ export const SCHEMA = [
   ]},
   { tab: 'caja', id: 'stack', group: 'Apilado y Gridfinity', gridfinity: true, items: [
     { k: 'stackable', label: 'Apilable', type: 'toggle', hint: 'La base encaja sobre la tapa de otra caja igual' },
-    { k: 'gridfinity', label: 'Gridfinity', type: 'select', options: [
-      ['off', 'No'], ['baseplate', 'Placa interior (bins dentro)'], ['feet', 'Pies (caja sobre placa)']] },
+    { k: 'stackRibs', label: 'Nervios de apilado', type: 'select', when: (P) => !!P.stackable, options: [
+      ['lines', 'Rectos (la tapa queda lisa)'], ['pattern', 'Con el patrón de la tapa']],
+      hint: 'Con el patrón, la tapa conserva el diseño elegido en la pestaña Tapa' },
+    { k: 'gfPlate', label: 'Placa Gridfinity interior', type: 'toggle', hint: 'Bins Gridfinity dentro de la base' },
+    { k: 'gfUnits', label: 'Altura para bins (0 = libre)', type: 'range', min: 0, max: 20, step: 1, unit: 'u', when: (P) => !!P.gfPlate,
+      hint: 'Unidades de 7 mm: la base se ajusta para que el bin quepa justo' },
+    { k: 'gfLip', label: 'Bins con labio de apilado', type: 'toggle', adv: true, when: (P) => !!P.gfPlate && P.gfUnits > 0 },
+    { k: 'gfFeet', label: 'Pies Gridfinity', type: 'toggle', when: (P) => !P.stackable, hint: 'La caja se sujeta en una placa base Gridfinity' },
   ]},
 
   /* ---------------- Contenido ---------------- */
@@ -359,17 +375,17 @@ export const SCHEMA = [
 
   /* ---------------- Tapa ---------------- */
   { tab: 'tapa', id: 'lidDesign', group: 'Diseño de la tapa', items: [
-    { k: 'pattern', label: 'Patrón', type: 'select', options: [
+    { k: 'pattern', label: 'Patrón', type: 'select', when: (P) => !P.stackable || P.stackRibs === 'pattern', options: [
       ['smooth', 'Liso'], ['hex', 'Hexagonal'], ['stripes', 'Estriado'], ['cross', 'Reforzado cruzado'],
       ['circuit', 'Sci-fi: circuito'], ['radial', 'Sci-fi: radial']] },
-    { k: 'relief', label: 'Acabado', type: 'select', options: [
+    { k: 'relief', label: 'Acabado', type: 'select', when: (P) => !P.stackable, options: [
       ['engrave', 'Grabado (recomendado)'], ['emboss', 'En relieve']] },
-    { k: 'patternSize', when: (P) => P.pattern !== 'smooth', label: 'Tamaño del patrón', type: 'range', min: 4, max: 40, step: 0.5, unit: 'mm' },
-    { k: 'patternDepth', label: 'Profundidad', type: 'range', min: 0.4, max: 2, step: 0.1, unit: 'mm', adv: true },
-    { k: 'patternRib', when: (P) => P.pattern !== 'smooth', label: 'Grosor de línea', type: 'range', min: 0.8, max: 5, step: 0.1, unit: 'mm', adv: true },
-    { k: 'patternMargin', when: (P) => P.pattern !== 'smooth', label: 'Margen al borde', type: 'range', min: 2, max: 20, step: 0.5, unit: 'mm', adv: true },
-    { k: 'stripeAngle', label: 'Ángulo', type: 'range', min: 0, max: 180, step: 5, unit: '°', adv: true, when: (P) => P.pattern === 'stripes' },
-    { k: 'patternSeed', label: 'Variante', type: 'range', min: 1, max: 999, step: 1, unit: '', adv: true, when: (P) => P.pattern === 'circuit' },
+    { k: 'patternSize', when: patOn, label: 'Tamaño del patrón', type: 'range', min: 4, max: 40, step: 0.5, unit: 'mm' },
+    { k: 'patternDepth', label: 'Profundidad', type: 'range', min: 0.4, max: 2, step: 0.1, unit: 'mm', adv: true, when: (P) => !P.stackable },
+    { k: 'patternRib', when: patOn, label: 'Grosor de línea', type: 'range', min: 0.8, max: 5, step: 0.1, unit: 'mm', adv: true },
+    { k: 'patternMargin', when: (P) => patOn(P) && !P.stackable, label: 'Margen al borde', type: 'range', min: 2, max: 20, step: 0.5, unit: 'mm', adv: true },
+    { k: 'stripeAngle', label: 'Ángulo', type: 'range', min: 0, max: 180, step: 5, unit: '°', adv: true, when: (P) => patOn(P) && P.pattern === 'stripes' },
+    { k: 'patternSeed', label: 'Variante', type: 'range', min: 1, max: 999, step: 1, unit: '', adv: true, when: (P) => patOn(P) && P.pattern === 'circuit' },
   ]},
   { tab: 'tapa', id: 'logo', group: 'Logo', svg: true, items: [
     { k: 'svgSize', label: 'Tamaño', type: 'range', min: 5, max: 100, step: 1, unit: '%' },
@@ -519,7 +535,7 @@ export function derive(P) {
   // Compartimentos (tapa y/o base): si las celdas mínimas no caben, la caja crece.
   const OB = orgBase(P, lw, 'lid');
   let OBb = orgBase(P, lw, 'base');
-  if (OBb && P.gridfinity === 'baseplate') {
+  if (OBb && gfWant(P).plate) {
     warn.push(Msg('warn.orgVsBaseplate'));
     OBb = null; D.content = { ...D.content, base: 'off' };
   }
@@ -754,7 +770,9 @@ export function derive(P) {
   D.hf = r2(D.hs + 0.3);             // altura del pie (> hs: apoya en la piel, no en el marco)
   D.rw = r2(Math.max(1.2, 3 * P.lineWidth));   // ancho de nervio
   D.gwS = r2(D.rw + 1.0);           // ancho de ranura del pie (0.5 mm por lado)
-  D.stackRibs = { xs: [], ys: [] };
+  // Nervios de apilado: rectos o el patrón de la tapa (ver stackRibSection).
+  const ribMode = D.stack && P.stackRibs === 'pattern' && P.pattern !== 'smooth' ? 'pattern' : 'lines';
+  D.stackRibs = { xs: [], ys: [], mode: ribMode, w: ribMode === 'pattern' ? r2(Math.max(D.rw, P.patternRib)) : D.rw };
   const engr = !D.stack && P.relief === 'engrave' && P.pattern !== 'smooth';
   // Grabado: bajo cada celda queda una piel de 1.2 mm (modo ahorro: el
   // mínimo de 2 líneas, 0.9 mm, en capas enteras; la tapa queda como una
@@ -765,32 +783,106 @@ export function derive(P) {
   D.floor = r2(snapH(P.floor)); note('floor', P.floor, D.floor);
 
   /* ---- Gridfinity ---- */
-  D.gfMode = P.gridfinity;
-  D.gfFeet = D.gfMode === 'feet' && !D.stack;
-  if (D.gfMode === 'feet' && D.stack) warn.push(Msg('warn.stackVsFeet'));
+  // Pies (bajo la caja, sobre el contorno exterior) y placa interior (sobre
+  // el contorno interior) son independientes: cada uno tiene su rejilla.
+  const gw = gfWant(P);
   D.gfH = 4.75;                      // altura de los pies
   D.gbH = 4.65;                      // altura de la placa base interior
-  D.gfNx = Math.floor((D.gfMode === 'feet' ? D.Lo : D.Li) / 42 + 1e-6);
-  D.gfNy = Math.floor((D.gfMode === 'feet' ? D.Wo : D.Wi) / 42 + 1e-6);
-  if (D.gfMode !== 'off' && (D.gfNx < 1 || D.gfNy < 1)) {
-    warn.push(Msg('warn.gfTooSmall'));
-    D.gfMode = 'off'; D.gfFeet = false;
-  }
-  D.gfPlate = D.gfMode === 'baseplate';
-  // Celdas que caben enteras dentro del contorno (rectángulo u octógono).
-  D.gfCells = [];
-  if (D.gfMode !== 'off') {
-    const feet = D.gfMode === 'feet';
+  if (gw.feet && D.stack) warn.push(Msg('warn.stackVsFeet'));
+  const gfGrid = (feet) => {
+    const nx = Math.floor((feet ? D.Lo : D.Li) / 42 + 1e-6), ny = Math.floor((feet ? D.Wo : D.Wi) / 42 + 1e-6);
+    if (nx < 1 || ny < 1) return { nx, ny, cells: [], small: true };
+    // Celdas que caben enteras dentro del contorno (rectángulo u octógono).
     const outl = feet ? octagonPts(D.Lo, D.Wo, D.cham ? D.cham + D.t * (Math.SQRT2 - 1) : 0) : D.innerOutline;
     const half = feet ? 20.75 : 21;
-    for (let i = 0; i < D.gfNx; i++) for (let j = 0; j < D.gfNy; j++) {
-      const cx = (i - (D.gfNx - 1) / 2) * 42, cy = (j - (D.gfNy - 1) / 2) * 42;
+    const cells = [];
+    for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) {
+      const cx = (i - (nx - 1) / 2) * 42, cy = (j - (ny - 1) / 2) * 42;
       const ok = [[-1, -1], [1, -1], [1, 1], [-1, 1]].every(([a, b]) => insideConvex(outl, cx + a * half, cy + b * half, feet ? 0 : 0.25));
-      if (ok) D.gfCells.push([cx, cy]);
+      if (ok) cells.push([cx, cy]);
     }
-    if (!D.gfCells.length) { warn.push(Msg('warn.gfNoCells')); D.gfMode = 'off'; D.gfFeet = false; D.gfPlate = false; }
+    return { nx, ny, cells };
+  };
+  const gFeet = gw.feet && !D.stack ? gfGrid(true) : null;
+  const gPlate = gw.plate ? gfGrid(false) : null;
+  for (const [g, where] of [[gFeet, 'feet'], [gPlate, 'plate']]) {
+    if (!g) continue;
+    if (g.small) warn.push(Msg('warn.gfTooSmall', { where: Msg(`gf.${where}`) }));
+    else if (!g.cells.length) warn.push(Msg('warn.gfNoCells', { where: Msg(`gf.${where}`) }));
   }
+  D.gfFeet = !!gFeet?.cells.length;
+  D.gfPlate = !!gPlate?.cells.length;
+  D.gfFeetCells = D.gfFeet ? gFeet.cells : [];
+  D.gfNx = D.gfPlate ? gPlate.nx : 0;
+  D.gfNy = D.gfPlate ? gPlate.ny : 0;
+  D.gfCells = D.gfPlate ? gPlate.cells : [];
   D.floorTop = r2(D.floor + (D.gfPlate ? D.gbH : 0) + (D.stack ? D.hf : 0));   // suelo útil
+  // Pies: fuera de la rejilla el fondo sube a 45° desde los pies (envolvente
+  // que crece en cuadrado). El chaflán interior crece lo justo para que el
+  // suelo conserve ≥ 1.2 mm sobre ella a lo largo de todo el chaflán.
+  const fcUser = D.fc;              // la tapa no lo necesita: conserva el del usuario
+  let gfCut = 0;                    // altura del chaflán de los pies en la cara exterior de delante/detrás
+  // Contorno interior convexo: dentro, la distancia al borde es la menor a sus rectas.
+  const outl = D.innerOutline;
+  const lines = outl.map(([ax, ay], k) => {
+    const [bx, by] = outl[(k + 1) % outl.length], l = Math.hypot(bx - ax, by - ay) || 1;
+    let nx = -(by - ay) / l, ny = (bx - ax) / l;
+    if (nx * (ax + bx) + ny * (ay + by) > 0) { nx = -nx; ny = -ny; }     // hacia dentro
+    return [nx, ny, -(nx * ax + ny * ay), ax, ay, bx, by, l];
+  });
+  const edgeD = (x, y) => { let m = Infinity; for (const [nx, ny, c] of lines) m = Math.min(m, nx * x + ny * y + c); return m; };
+  // Placa interior: el chaflán no debe invadir las celdas (los bins de los
+  // bordes chocarían). Rectángulo: margen de cada lado; octógono: distancia de
+  // las esquinas de cada celda a las rectas del contorno.
+  let fcMax = r2(Math.min(D.Li, D.Wi) / 4);
+  if (D.gfPlate) {
+    const m = D.cham > 0
+      ? Math.min(...D.gfCells.flatMap(([cx, cy]) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => edgeD(cx + a * 21, cy + b * 21)))) + 0.25
+      : Math.min((D.Li - D.gfNx * 42) / 2, (D.Wi - D.gfNy * 42) / 2) + 0.25;
+    fcMax = Math.max(0, Math.min(fcMax, r2(m - 0.1)));
+    D.fc = Math.min(D.fc, fcMax);
+  }
+  // Pies: fuera de la rejilla el fondo sube a 45° desde los pies (envolvente
+  // que crece en cuadrado). El chaflán interior crece lo justo para que el
+  // suelo conserve ≥ 1.2 mm sobre ella; si no basta (placa en un octógono),
+  // se engruesa el suelo.
+  if (D.gfFeet) {
+    const cells = D.gfFeetCells;
+    const env = (x, y) => {
+      let m = Infinity;
+      for (const [cx, cy] of cells) { const v = Math.max(Math.abs(x - cx), Math.abs(y - cy)); if (v < m) m = v; }
+      return Math.max(0, m - 21);
+    };
+    for (let x = -D.Lo / 2; x <= D.Lo / 2 + 1e-6; x += 2) gfCut = Math.max(gfCut, env(x, D.Wo / 2), env(x, -D.Wo / 2));
+    const samples = [];
+    for (const [nx, ny, , ax, ay, bx, by, len] of lines) {
+      const n = Math.max(1, Math.ceil(len / 2));
+      for (let q = 0; q <= n; q++) samples.push([ax + (bx - ax) * q / n, ay + (by - ay) * q / n, nx, ny]);
+    }
+    const minV = 1.2 * Math.SQRT2;   // 1.2 mm perpendiculares a 45°
+    // Suelo en (x, y): ft + lo que sube el chaflán a esa distancia del contorno.
+    const ok = (fc, ft) => samples.every(([x, y, nx, ny]) => {
+      for (let d = 0; d <= fc + 1; d += 1) {
+        const px = x + d * nx, py = y + d * ny, e = env(px, py);
+        if (e <= ft - minV) break;            // más adentro los pies quedan aún más cerca
+        if (ft + Math.max(0, fc - edgeD(px, py)) - e < minV) return false;
+      }
+      return true;
+    });
+    // El suelo solo sube con el chaflán o el grosor: búsqueda binaria (derive va en cada cambio).
+    const bisect = (f, lo, hi) => { while (hi - lo > 0.1) { const mid = (lo + hi) / 2; if (f(mid)) hi = mid; else lo = mid; } return hi; };
+    if (!ok(D.fc, D.floorTop)) {
+      if (ok(fcMax, D.floorTop)) D.fc = r2(Math.min(fcMax, snapH(bisect((v) => ok(v, D.floorTop), D.fc, fcMax) + 0.05)));
+      else {
+        D.fc = fcMax;
+        const add = bisect((v) => ok(fcMax, D.floorTop + v), 0, 60);
+        const from = D.floor;
+        D.floor = r2(snapH(D.floor + add + 0.05));
+        D.floorTop = r2(D.floor + (D.gfPlate ? D.gbH : 0));
+        D.snapped.push(Msg('snap.gfFloor', { from, to: D.floor }));
+      }
+    }
+  }
   if (D.stack) {
     // Nervios paralelos al lado largo (menos nervios y ranuras más largas y
     // rectas en la base), con paso ≤ 0.8·maxBridge + nervio entre bordes.
@@ -806,7 +898,10 @@ export function derive(P) {
   // Base: el barril del cierre va bajo el fondo de la ranura; se necesita
   // sitio para él y su orejeta.
   const latchNeed = D.gd + D.mem + 0.5 + 2 * D.rl + 0.8 + D.zpDrop;
-  const DbMin = r2(Math.max(latchNeed - D.floorTop, D.fc + 2, 5));
+  // Pies: las orejetas del cierre y la bisagra nacen de la pared por encima
+  // del chaflán de los pies (debajo no tendrían en qué apoyarse).
+  const mechNeed = gfCut > 0 ? gfCut + latchNeed + 0.2 + (D.sh - D.sw + 0.3) + 1 : 0;
+  const DbMin = r2(Math.max(latchNeed - D.floorTop, D.fc + 2, 5, mechNeed - D.floorTop));
   let Db = P.baseDepth;
   if (Db < DbMin) { warn.push(Msg('warn.baseMin', { mm: DbMin })); Db = DbMin; }
   if (OBb) {
@@ -834,7 +929,20 @@ export function derive(P) {
   D.Hl = r2(snapH(D.topT + Dl));
   D.Dl = r2(D.Hl - D.topT);
   D.lidMin = DlMin;
-  D.fcl = r2(Math.max(0, Math.min(D.fc, D.Dl - 0.4)));  // chaflán interior de la tapa
+
+  // Altura para bins Gridfinity de N unidades: el bin apoya en el fondo de
+  // los huecos de la placa (floorTop − gbH) y mide 7·N mm (+ 4.4 de labio).
+  // La base sola lo aloja (al abrir no asoma nada); la tapa queda como esté.
+  if (D.gfPlate && P.gfUnits > 0) {
+    const u = Math.round(P.gfUnits);
+    const need = r2(GF_UNIT * u + (P.gfLip ? GF_LIP : 0) - D.gbH + GF_TOP_CLR);
+    const want = Math.max(DbMin, need);
+    const Hb = r2(Math.ceil((D.floorTop + want) / lh - 1e-6) * lh);
+    const Db1 = r2(Hb - D.floorTop);
+    if (Math.abs(Db1 - D.Db) > 1e-6) D.snapped.push(Msg('snap.gfHeight', { u, from: r2(D.Db), to: Db1 }));
+    D.Hb = Hb; D.Db = Db1;
+  }
+  D.fcl = r2(Math.max(0, Math.min(fcUser, D.Dl - 0.4)));  // chaflán interior de la tapa
 
   /* ---- Cierre: alturas ---- */
   D.zp = r2(D.Hb - D.gd - D.mem - 0.5 - D.rl - D.zpDrop);   // eje del barril (0.5 de holgura bajo el techo)
@@ -991,9 +1099,11 @@ export function derive(P) {
     lidChamfer: r2(D.fcl),
   };
   if (D.gfPlate) {
-    const free = D.Db + D.Dl;
+    const free = D.Db;                 // bins que caben en la base (sin contar la tapa)
+    // Bins que caben: el bin apoya en el fondo de los huecos (gbH por debajo del suelo útil).
+    const fit = (lip) => Math.max(0, Math.floor((free + D.gbH - GF_TOP_CLR - (lip ? GF_LIP : 0)) / GF_UNIT + 1e-6));
     D.inner.gridfinity = { cells: D.gfCells.length, nx: D.rot90 ? D.gfNy : D.gfNx, ny: D.rot90 ? D.gfNx : D.gfNy,
-      freeHeight: r2(free), units: Math.floor((free - 0.5) / 7) };
+      freeHeight: r2(free), units: fit(P.gfLip), lip: !!P.gfLip };
   }
 
   // Calidad: 'draft' mientras se edita (vista rápida: menos segmentos, sin
@@ -1025,6 +1135,15 @@ export function octagonPts(L, W, c) {
   const x = L / 2, y = W / 2;
   return [[-x + c, -y], [x - c, -y], [x, -y + c], [x, y - c], [x - c, y], [-x + c, y], [-x, y - c], [-x, -y + c]];
 }
+
+/** Qué Gridfinity se pide (admite el selector antiguo `gridfinity`). */
+export function gfWant(P) {
+  const g = P.gridfinity;
+  return { feet: !!P.gfFeet || g === 'feet' || g === 'both' || g === true, plate: !!P.gfPlate || g === 'baseplate' || g === 'both' };
+}
+
+/** Gridfinity: unidad de altura, labio de apilado de los bins y holgura bajo el techo. */
+export const GF_UNIT = 7, GF_LIP = 4.4, GF_TOP_CLR = 0.5;
 
 /** Punto dentro de un polígono convexo antihorario (con margen m hacia dentro). */
 export function insideConvex(pts, px, py, m = 0) {

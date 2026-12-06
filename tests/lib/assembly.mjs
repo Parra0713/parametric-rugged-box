@@ -185,6 +185,11 @@ export function thicknessChecks(D, base, lid, minW = 0.9) {
   // Gridfinity interior el borde superior entre celdas es una arista viva por
   // norma del estándar: se excluye ese último medio milímetro.
   const gfTop = D.gfPlate ? [D.floorTop - 0.6, D.floorTop + 0.1] : null;
+  // Pie apilable con nervios del patrón: es un prisma (misma sección de 0 a
+  // hf), así que su grosor real es el de planta, que ya miden los cortes
+  // horizontales. Un corte vertical que roza la punta redondeada de un nervio
+  // oblicuo la ve "delgada" y no lo es.
+  const stackFoot = (name, zr) => name === 'base' && D.stack && D.stackRibs?.mode === 'pattern' && zr[1] <= D.hf + 0.05;
   for (const [name, part, z0, z1] of [['base', base, 0.3, D.Hb - 0.6], ['tapa', lid, D.Hb - D.tl + 0.3, D.Hb + D.Hl - 0.3]]) {
     const found = [];
     for (let z = z0; z < z1; z += 0.4) {
@@ -197,7 +202,7 @@ export function thicknessChecks(D, base, lid, minW = 0.9) {
       const b = p.bounds();
       const zr = [-b.max[0], -b.min[0]];        // vuelve a z de mundo
       if (name === 'base' ? zr[1] > D.Hb - 0.6 : Math.abs((zr[0] + zr[1]) / 2 - D.Hb) < 0.6) continue;   // cara de unión
-      if (grooveWedge(name, x, zr, [b.min[1], b.max[1]])) continue;
+      if (grooveWedge(name, x, zr, [b.min[1], b.max[1]]) || stackFoot(name, zr)) continue;
       found.push(`x=${x.toFixed(1)} z ${zr[0].toFixed(1)}–${zr[1].toFixed(1)} y ${b.min[1].toFixed(1)}…${b.max[1].toFixed(1)}`);
     }
     // Cortes longitudinales (plano XZ) por la zona del cierre y de la
@@ -211,6 +216,7 @@ export function thicknessChecks(D, base, lid, minW = 0.9) {
       const zr = [-b.max[1], -b.min[1]];
       if (name === 'base' ? zr[1] > D.Hb - 0.6 : Math.abs((zr[0] + zr[1]) / 2 - D.Hb) < 0.6) continue;
       if (name === 'base' && gfTop && zr[0] > gfTop[0]) continue;
+      if (stackFoot(name, zr)) continue;
       found.push(`y=${y.toFixed(1)} z ${zr[0].toFixed(1)}–${zr[1].toFixed(1)} x ${b.min[0].toFixed(1)}…${b.max[0].toFixed(1)}`);
     }
     res.push({ ok: !found.length, msg: `${name}: sin zonas más delgadas que ${minW} mm${found.length ? ' — ' + found.slice(0, 4).join(', ') : ''}` });

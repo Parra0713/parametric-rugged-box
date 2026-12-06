@@ -37,8 +37,10 @@ self-locking latches, a watertight gasket and compartments, ready to print
   the box size (20 to 380 mm).
 - Seal options: **printed TPU gasket**, **1.75 mm TPU filament cord**
   (nothing to print), double labyrinth or simple tongue and groove.
-- Rounded or **octagonal** corners, corner ribs, **stackable** and
-  **Gridfinity** compatible (baseplate inside or feet).
+- Rounded or **octagonal** corners, corner ribs, **stackable** (straight
+  ribs or the lid pattern itself as the stacking ribs) and **Gridfinity**
+  compatible: baseplate inside, feet underneath or both, with the height
+  sized for bins of N units.
 - Plain, hexagon, stripes, cross-braced or sci-fi lid, plus **your own SVG
   logo**, engraved or embossed.
 - **Material saver** with a ribbed design that keeps the stiffness.
@@ -68,8 +70,12 @@ self-locking latches, a watertight gasket and compartments, ready to print
 **The app**
 
 - A single `.html` file: no install, works offline.
-- 3D view assembled, exploded or as print plates, with an animated opening
-  and a cross-section.
+- 3D view assembled, exploded or as print plates, with an animated opening,
+  a cross-section and a "Show" menu to hide the ground or any part.
+- Save the box configuration (settings, items and logo) to a file and open
+  it later, or copy a link to it.
+- Illustrated, animated help for the trickiest settings (the "?" next to
+  them).
 - English, Spanish and Russian (more languages are easy to add), undo and redo,
   light and dark mode, full keyboard support.
 - Exports STL per part or per plate plus a `README.txt` with slicer

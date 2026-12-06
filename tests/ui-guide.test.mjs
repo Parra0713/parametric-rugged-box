@@ -16,6 +16,7 @@ import { readFileSync } from 'node:fs';
 import { DEFAULTS, SCHEMA, TABS, VERSION, contentModes, migrate } from '../src/engine/params.js';
 import { LOCALES, setLang, t, schemaKeys } from '../src/i18n/index.js';
 import { check as checkI18n } from '../scripts/i18n.mjs';
+import { FIGS, HELP_ALIAS, figSVG } from '../src/help.js';
 
 let fails = 0;
 const check = (ok, msg) => { console.log(`${ok ? '  ✔' : '  ✘'} ${msg}`); if (!ok) fails++; };
@@ -78,8 +79,9 @@ check(/min-height:\s*44px/.test(css), 'objetivos táctiles de 44 px');
 check(/font-variant-numeric:\s*tabular-nums/.test(css) && /-apple-system/.test(light['--font']) && /Segoe UI/.test(light['--font']), 'tipografía del sistema con cifras tabulares');
 {
   // Duraciones de todas las transiciones y animaciones (salvo el giro del
-  // indicador de cálculo, que es continuo): entre 150 y 250 ms.
-  const ms = [...noComments.matchAll(/(?:transition|animation)[\w-]*\s*:([^;]*);/g)].filter((m) => !/spin/.test(m[1]) && !/!important/.test(m[1]))
+  // indicador de cálculo, que es continuo, y las ilustraciones de la ayuda,
+  // `fa-*`, bucles explicativos): entre 150 y 250 ms.
+  const ms = [...noComments.matchAll(/(?:transition|animation)[\w-]*\s*:([^;]*);/g)].filter((m) => !/spin|fa-/.test(m[1]) && !/!important/.test(m[1]))
     .flatMap((m) => [...m[1].matchAll(/(?<![\w.-])(\d*\.?\d+)(ms|s)\b/g)].map((d) => Number(d[1]) * (d[2] === 's' ? 1000 : 1)));
   check(ms.length >= 6 && ms.every((v) => v >= 150 && v <= 250), `movimiento breve: ${ms.length} duraciones entre ${Math.min(...ms)} y ${Math.max(...ms)} ms (150–250)`);
 }
@@ -194,6 +196,15 @@ console.log('\nIdiomas');
   const literal = [...code.matchAll(/(['`])((?:(?!\1)[^\\\n])*[áéíóúñ¿¡](?:(?!\1)[^\\\n])*)\1/g)].map((m) => m[2]).filter((x) => !/^\[i18n\]/.test(x));
   check(!literal.length, `main.js sin textos en español fuera de los diccionarios${literal.length ? ' — ' + literal.slice(0, 5).join(' | ') : ''}`);
   check(/id="lang"/.test(html) && /data-i18n=/.test(html), 'selector de idioma y textos fijos traducibles en index.html');
+  // Ayuda ampliada (issue #4): cada ilustración es de un ajuste real, tiene
+  // texto en todos los idiomas y no lleva colores sueltos (solo clases f-*).
+  const keys = new Set(SCHEMA.flatMap((g) => g.items.map((i) => HELP_ALIAS[i.k] ?? i.k)));
+  const figs = Object.keys(FIGS);
+  const orphanFig = figs.filter((k) => !keys.has(k));
+  const noText = figs.flatMap((k) => Object.keys(LOCALES).filter((l) => !LOCALES[l][`help.${k}`]).map((l) => `${l}:${k}`));
+  const colored = figs.filter((k) => /#[0-9a-f]{3,8}|fill="|stroke="/i.test(figSVG(k)));
+  check(figs.length >= 20 && figs.length <= 30 && !orphanFig.length && !noText.length && !colored.length,
+    `ayuda ilustrada de ${figs.length} ajustes, con texto en ${Object.keys(LOCALES).join(', ')}${[...orphanFig, ...noText, ...colored].length ? ' — ' + [...orphanFig, ...noText, ...colored].join(', ') : ''}`);
 }
 
 console.log(fails ? `\n${fails} FALLOS` : '\nTodo correcto');
