@@ -5,6 +5,7 @@
  *  - Una caja que no cabe ni en diagonal debe proponer una inclinación.
  *  - Modos de reparto en placas: sin solapes, dentro de la cama y fieles a su criterio.
  *  - Reparto en tres hilos y entrega progresiva: mismo resultado que una pasada.
+ *  - Colores por pieza: solo se guardan los cambios válidos.
  */
 import Module from 'manifold-3d';
 import { init, build } from '../src/engine/engine.js';
@@ -120,6 +121,16 @@ console.log('▶ Entrega progresiva: modelo primero, ayudas después');
   check(r2.parts.filter((p) => pend.some((q) => q.id === p.id)).every((p) => p.aids.length > 0 && !p.aidsPending), 'pasada completa: ayudas listas');
   const r3 = build(P, null, { normals: false, noAids: true });
   check(r3.parts.every((p) => !p.aidsPending), 'repetida sin ayudas: ya salen de la caché');
+}
+
+console.log('▶ Colores por pieza: guardar solo los cambios');
+{
+  const { parseColors, serializeColors, colorOf, BASE_COLORS, paletteKey } = await import('../src/colors.js');
+  const s = serializeColors({ lid: '#D32F2F', base: BASE_COLORS.base, pins: 'nada', gasket: '1fa5ff' });
+  check(s === 'lid=d32f2f;gasket=1fa5ff', `texto guardado «${s}» (sin originales ni valores rotos)`);
+  check(colorOf(s, 'lid') === '#d32f2f' && colorOf(s, 'latchPin') === BASE_COLORS.pins && colorOf('', 'base') === BASE_COLORS.base, 'color de cada pieza (pasadores por su grupo)');
+  check(Object.keys(parseColors('lid=zzz;foo=123456;base=1F1F1F')).join() === 'base', 'ignora grupos y códigos que no entiende');
+  check(paletteKey('#D32F2F') === 'red' && paletteKey('#123456') === null, 'nombra los colores de la paleta');
 }
 
 console.log(fails ? `\n✘ ${fails} fallos` : '\n✔ Optimizador de cama correcto');

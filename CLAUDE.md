@@ -150,6 +150,12 @@ registro interno del motor) y `logs/sweep-latest.json` (resumen). **Ejecuta
   parámetro de vista: está en `LAYOUT_KEYS` de main.js, no se manda al motor y
   cambiarlo solo recoloca (`relayout`). La vista «Placas» y la exportación
   usan el mismo `computeLayout`.
+- Color de cada pieza: `src/colors.js` (`BASE_COLORS`, `PALETTE`, `partGroup`).
+  Va por grupo del menú «Mostrar» y se guarda en `P.partColors` como texto
+  con solo los cambios («lid=d32f2f;base=1f1f1f»), que también es de
+  `LAYOUT_KEYS`: `recolor()` pinta el visor (`viewer.setColors`) sin
+  recalcular y, con placas «Por color», rehace el reparto. Los STL no llevan
+  color; el LEEME anota los elegidos.
 - **Rendimiento de cada función nueva**: añade su entrada en `FEATURES` de
   `tests/budget.test.mjs` (con presupuesto de vista rápida, cambio de tapa,
   cambio de contenido y modelo completo, en ms de la máquina de referencia),

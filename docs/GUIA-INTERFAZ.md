@@ -123,6 +123,11 @@ Cada tipo de dato tiene un único control, y se comporta como en el sistema:
   por material y ajustes, repartidas por igual, una por placa). Cambiarlo
   recoloca las placas sin recalcular la geometría, y la exportación, el LEEME
   y los nombres de archivo (`placa_1_rojo.stl`) usan el mismo reparto.
+- **Colores** (menú del visor): de entrada, una paleta corta de colores de
+  filamento bien distintos (con «Original» primero) por pieza; el
+  interruptor «Control total del color» añade el selector del sistema y el
+  código hexadecimal, que son el mismo valor. El botón dice cuántos se han
+  cambiado y todo se deshace como cualquier ajuste.
 - **Ayuda ampliada** (`src/help.js`): solo en los ajustes que de verdad se
   prestan a confusión (20–30). La pista de una línea sigue debajo del
   control; el «?» abre una ficha con un esquema sin texto (vale para todos

@@ -103,6 +103,7 @@ export const DEFAULTS = {
   bedY: 220,
   bedZ: 220,
   plateMode: 'compact', // reparto en placas (vista «Placas» y exportación): compact | color | material | balanced | single
+  partColors: '',       // color de cada pieza: solo los cambios («lid=d32f2f;base=1f1f1f»), ver src/colors.js
   printAids: 'auto',    // 'auto' | 'off': orejas, bisel de contacto y aletas
   aidsInPart: true,     // incluir las ayudas en el STL de la pieza
   finSpacing: 0,        // separación entre aletas (0 = automática ≈ 40 mm)

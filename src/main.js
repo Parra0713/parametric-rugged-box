@@ -6,6 +6,7 @@
 import { DEFAULTS, SCHEMA, TABS, BED_PRESETS, VERSION, migrate, contentModes } from './engine/params.js';
 import { EngineClient } from './engineClient.js';
 import { Viewer, partGroup } from './viewer.js';
+import { BASE_COLORS, PALETTE, parseColors, serializeColors, colorOf, paletteKey, normHex } from './colors.js';
 import { hasFig, figSVG, HELP_ALIAS } from './help.js';
 import { parseSVG, placeSVG } from './svg.js';
 import { transformVerts, hull2D, fitAngle, tiltChoose, arrangePlates, rotatedExtent } from './bedfit.js';
@@ -92,6 +93,10 @@ const saveObjects = () => safeSet(STORE_OBJS, JSON.stringify(state.objects.map((
 const engine = new EngineClient();
 const viewer = new Viewer(document.getElementById('viewport'));
 viewer.setGrid(ui.grid !== false);
+/** Color de una pieza (por su id del motor) y de todos los grupos. */
+const partHex = (id) => colorOf(state.P.partColors, id);
+const colorMap = () => Object.fromEntries(Object.keys(BASE_COLORS).map((g) => [g, colorOf(state.P.partColors, g)]));
+viewer.setColors(colorMap());
 viewer.hidden = new Set(ui.hidden);
 const mq = matchMedia('(prefers-color-scheme: dark)');
 viewer.setTheme(mq.matches);
@@ -559,7 +564,7 @@ function setParam(k, v) {
     buildParams();
     controls[k]?.el?.focus({ preventScroll: true });
   }
-  if (LAYOUT_KEYS.has(k)) relayout(); else schedule();
+  if (k === 'partColors') recolor(); else if (LAYOUT_KEYS.has(k)) relayout(); else schedule();
   persistSoon();
 }
 
@@ -614,7 +619,7 @@ function schedule() {
 }
 
 /** Parámetros que solo cambian el reparto en placas: no tocan la geometría. */
-const LAYOUT_KEYS = new Set(['plateMode']);
+const LAYOUT_KEYS = new Set(['plateMode', 'partColors']);
 
 function payload() {
   const P = { ...state.P, ...contentPayload() };
@@ -625,10 +630,24 @@ function payload() {
 /** Rehace el reparto en placas con el modelo actual (sin recalcular la geometría). */
 function relayout() {
   updatePlatesBtn();
+  viewer.setColors(colorMap());
   if (!state.result) return;
   state.layout = computeLayout(state.result);
   if (!state.calibView) viewer.setData(state.result, state.layout, bed(), contentPolys());
   if (shown.full) renderInfo(); else renderInfoLight();
+}
+
+/** Color de cada pieza: el visor al momento; placas y panel en el siguiente fotograma. */
+let recolorRaf = 0;
+function recolor() {
+  viewer.setColors(colorMap());
+  updateColorsBtn();
+  cancelAnimationFrame(recolorRaf);
+  recolorRaf = requestAnimationFrame(() => {
+    if (!state.result) return;
+    if (state.P.plateMode === 'color') { relayout(); return; }
+    if (shown.full) renderInfo(); else renderInfoLight();
+  });
 }
 
 async function rebuildDraft() {
@@ -668,8 +687,10 @@ function apply(msg, r, lvl) {
   const t0 = performance.now();
   state.result = msg.r;
   state.layout = computeLayout(msg.r);
+  viewer.setColors(colorMap());
   if (!state.calibView) viewer.setData(msg.r, state.layout, bed(), contentPolys());
   updateShowBtn();
+  updateColorsBtn();
   const tris = msg.r.parts.reduce((s, p) => s + p.tris * p.instances.length, 0);
   if (full) {
     updateContent();
@@ -749,7 +770,7 @@ const EDGE = 2; // mm libres en el borde de la cama
 const PLATE_MODES = ['compact', 'color', 'material', 'balanced', 'single'];
 /** Grupo de una pieza para los modos por color y por material. */
 function plateGroup(mode, id) {
-  if (mode === 'color') return COLORS[id] || '#999';
+  if (mode === 'color') return partHex(id);
   if (mode === 'material') return id === 'gasket' ? 'flex' : id === 'insert' || id === 'insertLid' ? 'insert' : 'rigid';
   return null;
 }
@@ -808,14 +829,17 @@ const tagSlug = (s) => s.toLowerCase().replace(/[\s,/()·]+/g, '-').replace(/-+/
 /** Nombre corto de la tanda de una placa (modos por color y por material). */
 function plateTag(layout, pl, byId) {
   if (layout.mode === 'material') return t(`plates.g.${pl.group}`);
-  if (layout.mode === 'color') return [...new Set(pl.items.map((it) => t(`show.${partGroup(byId[it.partId].id)}`)))].join(', ');
+  if (layout.mode === 'color') {
+    // Un color de la paleta se nombra («rojo»); uno propio, por sus piezas.
+    const k = paletteKey(pl.group);
+    return k ? t(`color.${k}`) : [...new Set(pl.items.map((it) => t(`show.${partGroup(byId[it.partId].id)}`)))].join(', ');
+  }
   return '';
 }
 
 /* ------------------------------------------------------------------ */
 /*  Panel de resultados                                               */
 /* ------------------------------------------------------------------ */
-const COLORS = { insert: '#7fb3d5', insertLid: '#a9cce3', orgPanel: '#9fd3c7', base: '#343a3f', lid: '#d9601a', latch: '#e8b10c', gasket: '#1fa596', hingePin: '#c8cbce', latchPin: '#c8cbce', cap: '#c8cbce' };
 // Cifras (fmtN, mm, dims) en el formato del idioma: src/i18n/index.js.
 const NB = '\u00a0';                       // espacio duro: la unidad no se separa de su cifra
 /** Nombre visible de una pieza. */
@@ -1046,7 +1070,7 @@ function renderInfo() {
 
   info.append(fold('parts', t('info.partsTitle', { n: parts.length }),
     el('table', { class: 'parts' }, el('tbody', {}, parts.map((p) => el('tr', {},
-      el('td', {}, el('span', { class: 'sw', style: `background:${COLORS[p.id]}` }), `${pname(p)}${p.instances.length > 1 ? ` × ${p.instances.length}` : ''}`,
+      el('td', {}, el('span', { class: 'sw', style: `background:${partHex(p.id)}` }), `${pname(p)}${p.instances.length > 1 ? ` × ${p.instances.length}` : ''}`,
         el('div', { class: 'small' }, t(`mat.${p.id}`, null, p.material))),
       el('td', {}, `${fmtN((p.volume / 1000).toFixed(1))}${NB}${unitText('cm3')}`)))))));
 
@@ -1404,6 +1428,12 @@ function readme(r, layout) {
     t('readme.parts'),
     ...r.parts.map((p) => `  - ${pname(p)} × ${p.instances.length}  [${t(`mat.${p.id}`, null, p.material)}]  → ${orientText(layout.fits[p.key], p)}`),
     '',
+    ...(() => {
+      // Solo los colores elegidos: los originales son los de la app, no un filamento.
+      const ch = parseColors(state.P.partColors);
+      const gs = [...new Set(r.parts.map((p) => partGroup(p.id)))].filter((g) => ch[g]);
+      return gs.length ? [t('readme.colors'), ...gs.map((g) => `  - ${t(`show.${g}`)}: ${colorText(ch[g])}`), ''] : [];
+    })(),
     t('readme.plates', { mode: plateModeText(layout.mode) }),
     ...(() => {
       const byId = Object.fromEntries(r.parts.map((p) => [p.key, p]));
@@ -1544,7 +1574,7 @@ function fillShowMenu() {
     for (const g of groups) {
       const p = state.result.parts.find((x) => partGroup(x.id) === g);
       m.append(menuSwitch(t(`show.${g}`), !ui.hidden.includes(g),
-        (v) => { setHidden(v ? ui.hidden.filter((x) => x !== g) : [...ui.hidden, g]); sync(); }, COLORS[p.id]));
+        (v) => { setHidden(v ? ui.hidden.filter((x) => x !== g) : [...ui.hidden, g]); sync(); }, partHex(p.id)));
     }
   }
   m.append(sep, all);
@@ -1647,6 +1677,79 @@ function fillPlatesMenu() {
 }
 menuFor($('#btnPlates'), $('#platesMenu'), fillPlatesMenu);
 
+/* --- Colores: paleta sencilla y control total --- */
+/** Nombre de un color: el de la paleta («Rojo») o su código («#3a7bd5»). */
+const colorText = (hex) => { const k = paletteKey(hex); return k ? t(`color.${k}`) : normHex(hex); };
+function updateColorsBtn() {
+  const n = Object.keys(parseColors(state.P.partColors)).length;
+  $('#btnColorsText').textContent = n ? t('colors.btnN', { n }) : t('colors.btn');
+}
+function setPartColor(g, hex) {
+  const o = parseColors(state.P.partColors);
+  if (hex) o[g] = hex; else delete o[g];
+  const v = serializeColors(o);
+  if (v !== state.P.partColors) setParam('partColors', v);
+}
+function fillColorsMenu() {
+  const m = $('#colorsMenu');
+  const groups = shownGroups();
+  const cur = parseColors(state.P.partColors);
+  const adv = !!ui.colorAdv;
+  const rows = groups.map((g) => {
+    const name = t(`show.${g}`);
+    const base = BASE_COLORS[g];
+    // «Original» primero y luego la paleta; el marcado es el color actual.
+    const opts = [['original', base], ...PALETTE];
+    const now = cur[g] || base;
+    const sw = opts.map(([k, hex]) => {
+      const on = k === 'original' ? !cur[g] : cur[g] === hex;
+      return el('button', { class: 'cswatch', role: 'radio', 'aria-checked': String(on), title: k === 'original' ? t('colors.original') : t(`color.${k}`),
+        'aria-label': k === 'original' ? t('colors.original') : t(`color.${k}`), 'data-g': g, 'data-k': k, style: `--c:${hex}`,
+        onclick: () => { setPartColor(g, k === 'original' ? null : hex); refill(g, k); } });
+    });
+    const row = el('div', { class: 'color-row' },
+      el('div', { class: 'color-name' }, el('span', { class: 'sw', style: `background:${now}` }), el('span', { class: 'lbl' }, name),
+        adv ? null : el('span', { class: 'color-val' }, cur[g] ? colorText(cur[g]) : t('colors.original'))),
+      el('div', { class: 'palette', role: 'radiogroup', 'aria-label': name }, sw));
+    if (adv) {
+      // Control total: selector del sistema y código hexadecimal, los dos el mismo valor.
+      const pick = el('input', { type: 'color', value: now, 'aria-label': t('colors.custom', { part: name }) });
+      const hexIn = el('input', { type: 'text', class: 'hex', value: now, maxlength: '7', spellcheck: 'false', 'aria-label': t('colors.hex', { part: name }) });
+      const live = (hex) => {
+        row.querySelector('.sw').style.background = hex;
+        for (const b of row.querySelectorAll('.cswatch')) b.setAttribute('aria-checked', String(b.dataset.k === 'original' ? hex === base : PALETTE.some(([k, h]) => k === b.dataset.k && h === hex)));
+      };
+      pick.addEventListener('input', () => { hexIn.value = pick.value; live(pick.value); setPartColor(g, pick.value === base ? null : pick.value); });
+      hexIn.addEventListener('input', () => {
+        const hex = normHex(hexIn.value);
+        hexIn.classList.toggle('bad', !hex);
+        if (!hex) return;
+        pick.value = hex; live(hex); setPartColor(g, hex === base ? null : hex);
+      });
+      hexIn.addEventListener('blur', () => { hexIn.value = pick.value; hexIn.classList.remove('bad'); });
+      row.append(el('div', { class: 'color-adv' }, pick, hexIn));
+    }
+    return row;
+  });
+  const reset = el('button', { class: 'menu-item', onclick: () => { setParam('partColors', ''); refill(); } }, t('colors.reset'));
+  reset.hidden = !Object.keys(cur).length;
+  m.replaceChildren(
+    el('div', { class: 'menu-sub' }, t('colors.menu')),
+    ...(rows.length ? rows : [el('div', { class: 'menu-note' }, t('colors.none'))]),
+    el('hr'),
+    menuSwitch(t('colors.adv'), adv, (v) => { ui.colorAdv = v; saveUi(); refill(); }),
+    reset,
+    el('div', { class: 'menu-note' }, t('colors.note')));
+  // Rehace el menú abierto sin perder el foco (la muestra o el interruptor que se tocó).
+  function refill(g, k) {
+    const focus = g ? `.cswatch[data-g="${g}"][data-k="${k}"]` : 'input[role=switch]';
+    fillColorsMenu();
+    placeMenu($('#btnColors'), m);
+    m.querySelector(focus)?.focus();
+  }
+}
+menuFor($('#btnColors'), $('#colorsMenu'), fillColorsMenu);
+
 /* ------------------------------------------------------------------ */
 /*  Barra del visor                                                   */
 /* ------------------------------------------------------------------ */
@@ -1723,6 +1826,7 @@ onLang(() => {
   translateStatic();
   updateShowBtn();
   updatePlatesBtn();
+  updateColorsBtn();
   buildParams();
   if (state.result && shown.full) renderInfo(); else if (state.objects.length) updateContent();
   showStatusInfo();

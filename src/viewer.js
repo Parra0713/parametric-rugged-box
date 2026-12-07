@@ -14,16 +14,11 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 
-const COLORS = {
-  insert: 0x7fb3d5, insertLid: 0xa9cce3, orgPanel: 0x9fd3c7,
-  base: 0x343a3f, lid: 0xd9601a, latch: 0xe8b10c, gasket: 0x1fa596,
-  hingePin: 0xc8cbce, latchPin: 0xc8cbce, cap: 0xc8cbce,
-};
+import { BASE_COLORS, partGroup } from './colors.js';
 
 const fromCols = (a) => new THREE.Matrix4().fromArray(a);
 
-/** Grupo de visibilidad de una pieza: pasadores y tapones van juntos. */
-export const partGroup = (id) => (id === 'hingePin' || id === 'latchPin' || id === 'cap' ? 'pins' : id);
+export { partGroup };
 
 export class Viewer {
   constructor(el) {
@@ -104,7 +99,7 @@ export class Viewer {
   material(id) {
     if (!this.materials[id]) {
       this.materials[id] = new THREE.MeshStandardMaterial({
-        color: COLORS[id] ?? (id.startsWith('cal') ? 0xd9601a : 0x999999),
+        color: this.colors?.[partGroup(id)] ?? BASE_COLORS[partGroup(id)] ?? (id.startsWith('cal') ? 0xd9601a : 0x999999),
         roughness: id === 'gasket' ? 0.85 : 0.55,
         metalness: id.includes('Pin') || id === 'cap' ? 0.25 : 0.05,
         side: THREE.DoubleSide,
@@ -151,6 +146,15 @@ export class Viewer {
   setGrid(on) { this.showGrid = on; this.grid.visible = on && this.mode !== 'print'; this.requestRender(); }
   /** Oculta los grupos de piezas indicados (el resto se muestra). */
   setHidden(groups) { this.hidden = new Set(groups); this.rebuild(); }
+  /** Colores por grupo de piezas ({ grupo: '#rrggbb' }); sin rehacer la escena. */
+  setColors(map) {
+    this.colors = map;
+    for (const [id, m] of Object.entries(this.materials)) {
+      const c = map[partGroup(id)] ?? BASE_COLORS[partGroup(id)];
+      if (c) m.color.set(c);
+    }
+    this.requestRender();
+  }
 
   setSection(on, pos) {
     this.clipOn = on;
