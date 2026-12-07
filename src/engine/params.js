@@ -242,14 +242,38 @@ export function migrate(saved) {
 }
 
 /** Camas de impresión conocidas (X, Y, Z en mm). */
+/**
+ * Impresoras conocidas: volumen útil (mm) y cinemática (`kind`: 'corexy' =
+ * la cama solo baja, cabezal en X/Y dentro de un marco cerrado; 'bedslinger'
+ * = la cama se mueve en Y, estilo i3). La cinemática solo cambia el icono de
+ * la pestaña «Impresión». Las claves antiguas (ad5m, a1mini, x1, mk4,
+ * ender3, k1max) no cambian: las cajas guardadas las siguen usando.
+ * Fuente: hojas de especificaciones de cada fabricante (2024–2026).
+ */
 export const BED_PRESETS = {
-  ad5m:   { name: 'FlashForge Adventurer 5M', x: 220, y: 220, z: 220 },
-  a1mini: { name: 'Bambu Lab A1 mini',        x: 180, y: 180, z: 180 },
-  x1:     { name: 'Bambu Lab X1/P1/A1',       x: 256, y: 256, z: 256 },
-  mk4:    { name: 'Prusa MK4',                x: 250, y: 210, z: 220 },
-  ender3: { name: 'Creality Ender 3',         x: 220, y: 220, z: 250 },
-  k1max:  { name: 'Creality K1 Max',          x: 300, y: 300, z: 300 },
-  custom: { name: 'Personalizada',            x: 220, y: 220, z: 220 },
+  ad5m:     { name: 'FlashForge Adventurer 5M / 5M Pro', x: 220, y: 220, z: 220, kind: 'corexy' },
+  a1mini:   { name: 'Bambu Lab A1 mini',                 x: 180, y: 180, z: 180, kind: 'bedslinger' },
+  a1:       { name: 'Bambu Lab A1',                      x: 256, y: 256, z: 256, kind: 'bedslinger' },
+  x1:       { name: 'Bambu Lab X1 / P1 / P2S',           x: 256, y: 256, z: 256, kind: 'corexy' },
+  h2d:      { name: 'Bambu Lab H2D',                     x: 300, y: 320, z: 325, kind: 'corexy' },
+  h2s:      { name: 'Bambu Lab H2S',                     x: 340, y: 320, z: 340, kind: 'corexy' },
+  mini:     { name: 'Prusa MINI+',                       x: 180, y: 180, z: 180, kind: 'bedslinger' },
+  mk4:      { name: 'Prusa MK4 / MK4S',                  x: 250, y: 210, z: 220, kind: 'bedslinger' },
+  coreone:  { name: 'Prusa Core One',                    x: 250, y: 220, z: 270, kind: 'corexy' },
+  prusaxl:  { name: 'Prusa XL',                          x: 360, y: 360, z: 360, kind: 'corexy' },
+  ender3:   { name: 'Creality Ender 3 / V3 SE',          x: 220, y: 220, z: 250, kind: 'bedslinger' },
+  k1:       { name: 'Creality K1 / K1C',                 x: 220, y: 220, z: 250, kind: 'corexy' },
+  k1max:    { name: 'Creality K1 Max',                   x: 300, y: 300, z: 300, kind: 'corexy' },
+  k2plus:   { name: 'Creality K2 Plus',                  x: 350, y: 350, z: 350, kind: 'corexy' },
+  neptune4: { name: 'Elegoo Neptune 4 / 4 Pro',          x: 225, y: 225, z: 265, kind: 'bedslinger' },
+  centauri: { name: 'Elegoo Centauri Carbon',            x: 256, y: 256, z: 256, kind: 'corexy' },
+  kobra3:   { name: 'Anycubic Kobra 3',                  x: 250, y: 250, z: 260, kind: 'bedslinger' },
+  kobras1:  { name: 'Anycubic Kobra S1',                 x: 250, y: 250, z: 250, kind: 'corexy' },
+  q1pro:    { name: 'Qidi Q1 Pro',                       x: 245, y: 245, z: 240, kind: 'corexy' },
+  plus4:    { name: 'Qidi Plus4',                        x: 305, y: 305, z: 280, kind: 'corexy' },
+  sv08:     { name: 'Sovol SV08',                        x: 350, y: 350, z: 345, kind: 'corexy' },
+  voron350: { name: 'Voron 2.4 (350)',                   x: 350, y: 350, z: 340, kind: 'corexy' },
+  custom:   { name: 'Personalizada',                     x: 220, y: 220, z: 220, kind: 'custom' },
 };
 
 /* ------------------------------------------------------------------------ */

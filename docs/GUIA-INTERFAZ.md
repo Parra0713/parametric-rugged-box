@@ -127,17 +127,24 @@ primera.
 
 - **Barra de la ventana** (`header.top`): marca, nombre y medidas de la caja
   con el estado debajo; vistas (Montada · Despiece · Placas) en el centro;
-  deshacer/rehacer, buscar, ocultar el inspector, menú «Más» (abrir,
-  guardar, copiar enlace, mis cajas, STL por pieza, restablecer, apariencia,
-  idioma, atajos) y el botón principal «Exportar…».
-- **Visor** (`.stage`): tarjeta de resultado flotante (`#info`: resumen y
-  avisos siempre; contenido, cama, mecánica, piezas y registro bajo
-  «Detalles»), barra de vista flotante con iconos (abrir, espacio útil,
-  corte, mostrar, colores, placas, vistas estándar y encuadrar), indicador
-  de cálculo y notificaciones.
-- **Inspector** (`#params`, a la derecha): buscador, cinco pestañas de icono
-  y listas agrupadas (estilo Ajustes de iOS/macOS). Cada sección se pliega y
-  tiene su «Más ajustes».
+  deshacer/rehacer, buscar, ocultar los ajustes, pantalla completa, menú
+  «Más» (abrir, guardar, copiar enlace, mis cajas, STL por pieza,
+  restablecer, apariencia, idioma, atajos) y el botón principal «Exportar…».
+- **Inspector** (`#params`, a la izquierda, donde se lee primero): buscador,
+  cinco pestañas de icono y listas agrupadas (estilo Ajustes de iOS/macOS).
+  Cada sección se pliega y tiene su «Más ajustes». El icono de «Impresión»
+  es la impresora elegida: marco cerrado (CoreXY), pórtico con la cama
+  saliendo (cama móvil) o boquilla (personalizada).
+- **Visor** (`.stage`): barra de vista flotante con iconos (abrir, espacio
+  útil, corte, mostrar, colores, placas, vistas estándar y encuadrar),
+  indicador de cálculo y notificaciones.
+- **Tarjeta de resultado** (`#info`, flota a la derecha del visor, que corre
+  su centro para no quedar debajo): resumen y avisos siempre; debajo, un
+  índice de mosaicos con cada sección de detalle y su dato clave (medidas
+  para diseñar insertos, cama, mecánica, acabado, piezas, registro…) que
+  abre una a la vez.
+- **Anchos**: el inspector y la tarjeta tienen un asa (arrastrar, flechas,
+  Inicio o doble clic para el original); el ancho se recuerda.
 - **Hoja «Exportar»**: lo que se va a descargar (placas con su contenido y
   nombre de archivo, piezas sueltas, LEEME y configuración), el modo de
   reparto, piezas con soportes juntas o aparte, y los botones «Descargar
@@ -168,6 +175,8 @@ caja frente a coste en código y en recursos:
 | Cota dibujada sobre el visor | CAD | Medio | Medio (geometría y texto en three.js) | Aplazado: las medidas ya van en la tarjeta |
 | Arrastrar la etiqueta para cambiar el valor | Blender, Figma | Bajo: ya hay deslizador | Medio | Descartado |
 | Recorrido de bienvenida | Apps de consumo | Bajo: la caja por defecto ya sale | Medio | Descartado |
+| Anchos ajustables del inspector y del resumen | macOS (vistas divididas) | Medio | Bajo | Hecho (asas con teclado) |
+| Pantalla completa | macOS | Medio | Muy bajo (API del navegador) | Hecho |
 | Plantillas de inicio (tornillería, herramientas…) | Customizer | Medio | Medio (diseñar y probar cada una) | Aplazado |
 
 ---

@@ -116,7 +116,7 @@ console.log('\nTextos y ajustes del esquema');
 {
   const items = SCHEMA.flatMap((g) => g.items.map((it) => ({ ...it, group: g.group })));
   const texts = [...TABS.flatMap((t) => [t[1], t[2]]), ...SCHEMA.map((g) => g.group), ...items.map((i) => i.label), ...items.filter((i) => i.hint).map((i) => i.hint),
-    ...items.filter((i) => i.options).flatMap((i) => i.options.map((o) => o[1]))];
+    ...items.filter((i) => i.options && !i.names).flatMap((i) => i.options.map((o) => o[1]))];  // `names`: marcas y modelos, se escriben como el fabricante
   const shout = texts.filter((t) => /\b[A-ZÁÉÍÓÚÑ]{4,}\b/.test(t.replace(/\b(TPU|PETG|PLA|ASA|STL|SVG|FDM)\b/g, '')));
   check(!shout.length, `sin MAYÚSCULAS en los textos${shout.length ? ' — ' + shout.join(' | ') : ''}`);
   const lower = texts.filter((t) => /^[a-záéíóúñ]/.test(t));

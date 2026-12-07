@@ -84,9 +84,9 @@ export class Viewer {
     this.renderer.domElement.style.width = '100%';
     this.renderer.domElement.style.height = '100%';
     this.camera.aspect = w / h;
-    // Lo que flota a la izquierda (la tarjeta de resultado) no tapa la caja:
-    // el centro de la vista se corre la mitad de su ancho.
-    if (this.inset) this.camera.setViewOffset(w, h, -this.inset / 2, 0, w, h); else this.camera.clearViewOffset();
+    // Lo que flota a la derecha (la tarjeta de resultado) no tapa la caja:
+    // el centro de la vista se corre a la izquierda la mitad de su ancho.
+    if (this.inset) this.camera.setViewOffset(w, h, this.inset / 2, 0, w, h); else this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();
     this.requestRender();
   }

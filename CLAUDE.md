@@ -340,10 +340,13 @@ que sea coherente y quede escrito en la guía:
 6. **Tres idiomas**: textos con `t()` en `es`, `en` y `ru`.
 
 Estructura actual: barra de ventana unificada (vistas, deshacer, buscar,
-menú «Más», «Exportar…»), visor con tarjeta de resultado (`#info`) y barra
-de vista flotantes, inspector a la derecha (`#params`: buscador, pestañas
-de icono, secciones con «Más ajustes» propio, marca de cambiado y
-restablecer por ajuste) y hoja de exportación. Colores solo como variables
+pantalla completa, menú «Más», «Exportar…»), inspector a la izquierda
+(`#params`: buscador, pestañas de icono, secciones con «Más ajustes» propio,
+marca de cambiado y restablecer por ajuste), visor con barra de vista y
+tarjeta de resultado (`#info`, a la derecha, con índice de mosaicos de
+detalle) flotantes, asas de anchura y hoja de exportación. Impresoras en
+`BED_PRESETS` (params.js) con `kind` (corexy | bedslinger | custom): da el
+icono de la pestaña «Impresión». Colores solo como variables
 de `:root` con `light-dark()`.
 
 Cifras en los textos: `fmtN`/`mm()`/`dims()` de `src/i18n/index.js`

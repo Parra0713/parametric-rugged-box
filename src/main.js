@@ -100,13 +100,19 @@ const partHex = (id) => colorOf(state.P.partColors, id);
 const colorMap = () => Object.fromEntries(Object.keys(BASE_COLORS).map((g) => [g, colorOf(state.P.partColors, g)]));
 viewer.setColors(colorMap());
 viewer.hidden = new Set(ui.hidden);
-// La tarjeta de resultado flota sobre el visor (en pantallas anchas): el
-// centro de la vista se corre para que la caja no quede debajo.
+// La tarjeta de resultado flota sobre el visor, a la derecha (en pantallas
+// anchas): el centro de la vista se corre para que la caja no quede debajo,
+// y su asa de anchura la acompaña en altura.
 {
   const card = document.getElementById('info');
-  const inset = () => viewer.setInset(getComputedStyle(card).position === 'absolute' && card.children.length && !card.classList.contains('min') ? card.offsetWidth + 12 : 0);
-  new ResizeObserver(inset).observe(card);
-  new MutationObserver(inset).observe(card, { attributes: true, attributeFilter: ['class'] });
+  const sync = () => {
+    const floating = getComputedStyle(card).position === 'absolute' && card.children.length;
+    viewer.setInset(floating && !card.classList.contains('min') ? card.offsetWidth + 12 : 0);
+    document.querySelector('.layout').style.setProperty('--card-h', `${card.offsetHeight}px`);
+    document.getElementById('sizeCard').hidden = !floating;
+  };
+  new ResizeObserver(sync).observe(card);
+  new MutationObserver(sync).observe(card, { attributes: true, attributeFilter: ['class'] });
 }
 // Apariencia: la del sistema salvo que el usuario elija clara u oscura
 // (`data-theme` cambia `color-scheme`; los colores van con light-dark()).
@@ -283,8 +289,21 @@ const TAB_ICONS = {
   contenido: '<rect x="2.5" y="3.5" width="15" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="5" y="6" width="4.5" height="8" rx="1" fill="currentColor" opacity=".5"/><circle cx="13.3" cy="8.2" r="2.1" fill="currentColor" opacity=".5"/>',
   tapa: '<rect x="2.5" y="9" width="15" height="7.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M2.5 6.5h15" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M8 3.5h4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>',
   mecanica: '<circle cx="10" cy="10" r="2.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 2.5v2.6M10 14.9v2.6M2.5 10h2.6M14.9 10h2.6M4.7 4.7l1.8 1.8M13.5 13.5l1.8 1.8M4.7 15.3l1.8-1.8M13.5 6.5l1.8-1.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>',
-  impresion: '<path d="M5.5 7.5V3h9v4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><rect x="2.5" y="7.5" width="15" height="7" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M6 12.5h8V17H6z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>',
+  // Impresión: el icono es la impresora elegida (ver PRINTER_ICONS).
+  impresion: null,
 };
+/* Icono de la pestaña «Impresión» según la cinemática de la impresora elegida. */
+const PRINTER_ICONS = {
+  // CoreXY: marco cerrado, cabezal en un pórtico arriba y la cama dentro, que solo baja.
+  corexy: '<rect x="3" y="2.5" width="14" height="15" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3 6.8h14" stroke="currentColor" stroke-width="1.6"/><path d="M8.8 6.8v2.6l1.2 1.4 1.2-1.4V6.8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M5.5 14h9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
+  // Cama móvil (estilo i3): pórtico en U invertida y la cama que sobresale delante y detrás.
+  bedslinger: '<path d="M5 16V3.5h10V16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M5 8h10" stroke="currentColor" stroke-width="1.6"/><path d="M8.8 8v2.4l1.2 1.4 1.2-1.4V8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M1.8 14.5h16.4" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><path d="M3.5 17.5h13" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>',
+  // Personalizada: una boquilla depositando una línea.
+  custom: '<path d="M6.5 3h7v3.8l-2.3 2.7H8.8L6.5 6.8z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M10 9.5v3.5" stroke="currentColor" stroke-width="1.6"/><path d="M3.5 15.5h13" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>',
+};
+const printerName = () => { const b = BED_PRESETS[state.P.bedPreset]; return b && state.P.bedPreset !== 'custom' ? b.name : t('s.printer.bedPreset.o.custom', null, b?.name); };
+const printerKind = () => BED_PRESETS[state.P.bedPreset]?.kind || 'custom';
+const tabIcon = (id) => TAB_ICONS[id] ?? PRINTER_ICONS[printerKind()];
 const svgIcon = (inner, cls = 'ico') => { const s = el('span', { class: cls, 'aria-hidden': 'true' }); s.innerHTML = `<svg viewBox="0 0 20 20">${inner}</svg>`; return s; };
 
 /** ¿Este ajuste está cambiado respecto al valor inicial? (la calibración es del perfil). */
@@ -337,9 +356,10 @@ function buildParams() {
   tabs.setAttribute('aria-label', t('ui.sections'));
   tabs.replaceChildren(...TABS.map((tb) => {
     const id = tb[0], on = !query && ui.tab === id;
-    return el('button', { class: on ? 'on' : '', role: 'tab', title: tabText(tb, 'sub'), 'aria-selected': String(on), 'data-tab': id,
+    const title = id === 'impresion' ? `${tabText(tb, 'sub')} · ${printerName()}` : tabText(tb, 'sub');
+    return el('button', { class: on ? 'on' : '', role: 'tab', title, 'aria-selected': String(on), 'data-tab': id,
       onclick: () => { ui.tab = id; saveUi(); if (query) { query = ''; search.value = ''; } buildParams(); $(`#params [data-tab="${id}"]`)?.focus(); } },
-    svgIcon(TAB_ICONS[id]), el('span', { class: 'tlbl' }, tabText(tb)), dirty.has(id) ? el('span', { class: 'tdot', title: t('ui.tabChanged') }) : null);
+    svgIcon(tabIcon(id)), el('span', { class: 'tlbl' }, tabText(tb)), dirty.has(id) ? el('span', { class: 'tdot', title: t('ui.tabChanged') }) : null);
   }));
 
   if (query) {
@@ -403,6 +423,14 @@ function refreshChanged() {
     if (has && !dot) b.append(el('span', { class: 'tdot', title: t('ui.tabChanged') }));
     else if (!has && dot) dot.remove();
   }
+}
+/** Icono y nombre de la impresora en su pestaña (sin repintar el panel). */
+function refreshPrinterTab() {
+  const b = $('#params .tabs [data-tab="impresion"]');
+  if (!b) return;
+  const tb = TABS.find(([id]) => id === 'impresion');
+  b.title = `${tabText(tb, 'sub')} · ${printerName()}`;
+  b.querySelector('.ico').innerHTML = `<svg viewBox="0 0 20 20">${tabIcon('impresion')}</svg>`;
 }
 let lastVis = '';
 let helpLayer = null;
@@ -713,6 +741,7 @@ function setParam(k, v) {
   }
   if (k === 'partColors') recolor(); else if (LAYOUT_KEYS.has(k)) relayout(); else schedule();
   refreshChanged();
+  if (k === 'bedPreset' || k === 'bedX' || k === 'bedY' || k === 'bedZ') refreshPrinterTab();
   persistSoon();
 }
 
@@ -1153,9 +1182,12 @@ function renderInfo() {
   }
   if (notes.children.length) info.append(notes);
 
-  /* --- Detalles: contenido, espacio útil, cama, mecánica, piezas y registro --- */
+  /* --- Detalles: un índice de mosaicos (qué hay y su dato clave, de un
+   * vistazo) y debajo la sección elegida: contenido, medidas para diseñar
+   * insertos, cama, mecánica, acabado, piezas y registro. --- */
+  const tiles = el('div', { class: 'tiles', role: 'group', 'aria-label': t('info.details') });
   const more = el('div', { class: 'more-body' });
-  info.append(fold('more', t('info.details'), more));
+  info.append(el('section', { class: 'details' }, el('h3', {}, t('info.details')), tiles, more));
 
   /* --- Contenido --- */
   if (state.objects.length) {
@@ -1163,7 +1195,7 @@ function renderInfo() {
     const n = state.objects.reduce((s, x) => s + x.qty, 0);
     const where = ['base', 'lid'].filter((s) => D.content[s] === 'pockets').map((s) => t(`side.${s}`));
     const nNotch = (D.insert?.notches.length ?? 0) + (D.insertLid?.notches.length ?? 0);
-    more.append(el('section', {}, el('h3', {}, t('info.content')),
+    more.append(fold('content', t('info.content'),
       kv([
         [t('info.objects'), t('info.objectsVal', { n, types: state.objects.length })],
         [t('info.packing'), k ? dims(Math.round(k.w), Math.round(k.h)) : t('info.noFit'), !!k],
@@ -1243,6 +1275,27 @@ function renderInfo() {
   more.append(fold('log', t('info.logTitle'),
     el('pre', { class: 'log' }, (D.log || []).join('\n')), el('div', { class: 'right', style: 'margin-top:8px' }, logBtn),
     el('p', { class: 'small' }, `Rugged Box ${VERSION}`)));
+
+  // Mosaicos: título + dato clave; abren su sección (una a la vez).
+  const nObj = state.objects.reduce((s2, x) => s2 + x.qty, 0);
+  const sub = {
+    content: t('info.objectsVal', { n: nObj, types: state.objects.length }),
+    inner: dims(I.L, I.W, I.closedHeight),
+    bed: t('info.plates', { n: nPl }),
+    mech: t('info.sub.mech', { h: D.hinge.n, l: D.latch.n }),
+    hull: (D.hullLine || []).length ? t('info.sub.lines', { n: D.hullLine.length }) : t('info.sub.none'),
+    parts: t('info.grams', { g: grams(parts) }),
+    log: `${(D.log || []).length} · ${VERSION}`,
+  };
+  const secs = [...more.children].filter((d) => d.matches('details.fold'));
+  for (const d of secs) {
+    const tile = el('button', { class: 'tile', 'aria-expanded': String(d.open), 'data-sec': d.dataset.fold, onclick: () => {
+      const open = !d.open;
+      for (const x of secs) x.open = x === d && open;
+    } }, el('span', { class: 'tt' }, d.querySelector('summary').textContent), el('span', { class: 'tv' }, sub[d.dataset.fold] ?? ''));
+    d.addEventListener('toggle', () => tile.setAttribute('aria-expanded', String(d.open)));
+    tiles.append(tile);
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -2042,6 +2095,50 @@ $('#btnZip').addEventListener('click', exportSheet);
 $('#btnSearch').addEventListener('click', focusSearch);
 $('#btnInspector').addEventListener('click', () => setInspector(!ui.inspector));
 setInspector(ui.inspector !== false);
+
+/* --- Anchos del inspector y del resumen: arrastrar el asa, flechas o doble clic --- */
+const SIZES = { insp: { v: '--insp-w', def: 340, min: 260, max: 560, sign: 1 }, card: { v: '--card-w', def: 300, min: 240, max: 520, sign: -1 } };
+function setSize(which, px, save = true) {
+  const S = SIZES[which];
+  const w = Math.round(Math.min(S.max, Math.max(S.min, px)));
+  document.querySelector('.layout').style.setProperty(S.v, `${w}px`);
+  const h = $(which === 'insp' ? '#sizeInsp' : '#sizeCard');
+  h.setAttribute('aria-valuenow', String(w)); h.setAttribute('aria-valuemin', String(S.min)); h.setAttribute('aria-valuemax', String(S.max));
+  if (save) { ui[which + 'W'] = w; saveUi(); }
+  return w;
+}
+for (const which of ['insp', 'card']) {
+  const S = SIZES[which];
+  const h = $(which === 'insp' ? '#sizeInsp' : '#sizeCard');
+  setSize(which, ui[which + 'W'] || S.def, false);
+  h.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    h.setPointerCapture(e.pointerId);
+    h.classList.add('drag');
+    const x0 = e.clientX, w0 = ui[which + 'W'] || S.def;
+    const move = (ev) => setSize(which, w0 + S.sign * (ev.clientX - x0), false);
+    const up = (ev) => {
+      h.removeEventListener('pointermove', move); h.removeEventListener('pointerup', up); h.removeEventListener('pointercancel', up);
+      h.classList.remove('drag');
+      setSize(which, w0 + S.sign * (ev.clientX - x0));
+    };
+    h.addEventListener('pointermove', move); h.addEventListener('pointerup', up); h.addEventListener('pointercancel', up);
+  });
+  h.addEventListener('dblclick', () => setSize(which, S.def));
+  h.addEventListener('keydown', (e) => {
+    const d = { ArrowLeft: -16, ArrowRight: 16 }[e.key];
+    if (d) { e.preventDefault(); setSize(which, (ui[which + 'W'] || S.def) + S.sign * d * (e.shiftKey ? 4 : 1)); }
+    else if (e.key === 'Home' || e.key === 'Enter') { e.preventDefault(); setSize(which, S.def); }
+  });
+}
+
+/* --- Pantalla completa --- */
+const fullBtn = $('#btnFull');
+fullBtn.hidden = !document.fullscreenEnabled;
+fullBtn.addEventListener('click', () => {
+  if (document.fullscreenElement) document.exitFullscreen?.(); else document.documentElement.requestFullscreen?.().catch(() => toast(t('ui.fullscreenFailed'), { kind: 'err' }));
+});
+document.addEventListener('fullscreenchange', () => fullBtn.setAttribute('aria-pressed', String(!!document.fullscreenElement)));
 $('#btnUndo').addEventListener('click', undo);
 $('#btnRedo').addEventListener('click', redo);
 
