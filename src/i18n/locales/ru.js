@@ -26,7 +26,7 @@ export default {
   'unit.u': 'u',
 
   /* ---------- Вкладки и настройки (ключи из SCHEMA в src/engine/params.js) ---------- */
-  'tab.caja': 'Кейс',
+  'tab.caja': 'Коробка',
   'tab.caja.sub': 'Размер, форма и конструкция',
   'tab.contenido': 'Внутри',
   'tab.contenido.sub': 'Предметы, вкладыши и отсеки',
