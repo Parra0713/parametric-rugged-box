@@ -345,8 +345,10 @@ pantalla completa, menú «Más», «Exportar…»), inspector a la izquierda
 marca de cambiado y restablecer por ajuste), visor con barra de vista y
 tarjeta de resultado (`#info`, a la derecha, con índice de mosaicos de
 detalle) flotantes, asas de anchura y hoja de exportación. Impresoras en
-`BED_PRESETS` (params.js) con `kind` (corexy | bedslinger | custom): da el
-icono de la pestaña «Impresión». Colores solo como variables
+`BED_PRESETS` (params.js) con `kind` (corexy | bedslinger | custom); el
+icono de la pestaña «Impresión» se compone con `kind` y los rasgos de
+`PRINTER_LOOK` (main.js: marco, cabezales, unidad multicolor). Impresora
+nueva = su entrada en los dos. Colores solo como variables
 de `:root` con `light-dark()`.
 
 Cifras en los textos: `fmtN`/`mm()`/`dims()` de `src/i18n/index.js`

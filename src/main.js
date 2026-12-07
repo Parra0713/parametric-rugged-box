@@ -289,21 +289,57 @@ const TAB_ICONS = {
   contenido: '<rect x="2.5" y="3.5" width="15" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="5" y="6" width="4.5" height="8" rx="1" fill="currentColor" opacity=".5"/><circle cx="13.3" cy="8.2" r="2.1" fill="currentColor" opacity=".5"/>',
   tapa: '<rect x="2.5" y="9" width="15" height="7.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M2.5 6.5h15" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M8 3.5h4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>',
   mecanica: '<circle cx="10" cy="10" r="2.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 2.5v2.6M10 14.9v2.6M2.5 10h2.6M14.9 10h2.6M4.7 4.7l1.8 1.8M13.5 13.5l1.8 1.8M4.7 15.3l1.8-1.8M13.5 6.5l1.8-1.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>',
-  // Impresión: el icono es la impresora elegida (ver PRINTER_ICONS).
+  // Impresión: el icono es la impresora elegida (ver printerIcon).
   impresion: null,
 };
-/* Icono de la pestaña «Impresión» según la cinemática de la impresora elegida. */
-const PRINTER_ICONS = {
-  // CoreXY: marco cerrado, cabezal en un pórtico arriba y la cama dentro, que solo baja.
-  corexy: '<rect x="3" y="2.5" width="14" height="15" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3 6.8h14" stroke="currentColor" stroke-width="1.6"/><path d="M8.8 6.8v2.6l1.2 1.4 1.2-1.4V6.8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M5.5 14h9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
-  // Cama móvil (estilo i3): pórtico en U invertida y la cama que sobresale delante y detrás.
-  bedslinger: '<path d="M5 16V3.5h10V16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M5 8h10" stroke="currentColor" stroke-width="1.6"/><path d="M8.8 8v2.4l1.2 1.4 1.2-1.4V8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M1.8 14.5h16.4" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><path d="M3.5 17.5h13" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>',
-  // Personalizada: una boquilla depositando una línea.
-  custom: '<path d="M6.5 3h7v3.8l-2.3 2.7H8.8L6.5 6.8z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M10 9.5v3.5" stroke="currentColor" stroke-width="1.6"/><path d="M3.5 15.5h13" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>',
+/* Icono de la pestaña «Impresión»: se compone con los rasgos de la impresora elegida.
+ * frame: closed (cerramiento, cristal tintado) | open (marco a la vista) | gantry (cama móvil,
+ * pórtico en U) | arm (cama móvil con una sola columna, brazo en voladizo).
+ * heads: 1 | 2 (doble boquilla) | 'tc' (cambiador de herramientas: cabezales aparcados arriba).
+ * ams: unidad multicolor encima. Lo que no está aquí sale de `kind` (BED_PRESETS). */
+const PRINTER_LOOK = {
+  ad5m: { frame: 'open' }, a1mini: { frame: 'arm' }, a1: { frame: 'gantry' },
+  x1: { frame: 'closed', ams: true }, h2d: { frame: 'closed', ams: true, heads: 2 }, h2s: { frame: 'closed', ams: true },
+  mini: { frame: 'arm' }, mk4: { frame: 'gantry' }, coreone: { frame: 'closed' }, prusaxl: { frame: 'open', heads: 'tc' },
+  ender3: { frame: 'gantry' }, k1: { frame: 'closed' }, k1max: { frame: 'closed' }, k2plus: { frame: 'closed', ams: true },
+  neptune4: { frame: 'gantry' }, centauri: { frame: 'closed' }, kobra3: { frame: 'gantry' }, kobras1: { frame: 'closed', ams: true },
+  q1pro: { frame: 'closed' }, plus4: { frame: 'closed' }, sv08: { frame: 'open' }, voron350: { frame: 'closed' },
 };
+const ST = 'fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round"';
+/** Boquilla colgando de un eje a la altura y, centrada en x. */
+const nozzle = (x, y) => `<path d="M${x - 1.2} ${y}v2.4l1.2 1.4 1.2-1.4V${y}" ${ST} stroke-width="1.4"/>`;
+/** Ancho de la cama en el icono, de lo/hi según el ancho real (180 → 360 mm). */
+const bedW = (b, lo, hi) => +(lo + (hi - lo) * Math.min(1, Math.max(0, ((b?.x ?? 220) - 180) / 180))).toFixed(1);
+function printerIcon(id) {
+  const b = BED_PRESETS[id], k = b?.kind || 'custom';
+  const L = PRINTER_LOOK[id] || { frame: k === 'corexy' ? 'closed' : k === 'bedslinger' ? 'gantry' : null };
+  if (!L.frame) // Personalizada: una boquilla depositando una línea.
+    return `<path d="M6.5 3h7v3.8l-2.3 2.7H8.8L6.5 6.8z" ${ST} stroke-width="1.6"/><path d="M10 9.5v3.5M3.5 15.5h13" ${ST} stroke-width="1.6"/>`;
+  if (L.frame === 'gantry' || L.frame === 'arm') {
+    const g = L.frame === 'arm'
+      ? `<path d="M4.5 16V3.5M4.5 8H14" ${ST} stroke-width="1.6"/>` + nozzle(11.5, 8)  // una columna y brazo
+      : `<path d="M5 16V3.5h10V16M5 8h10" ${ST} stroke-width="1.6"/>` + nozzle(10, 8); // pórtico en U
+    // La cama sobresale por delante y por detrás (es la que se mueve).
+    const w = bedW(b, 12.5, 16.4);
+    return g + `<path d="M${10 - w / 2} 14.5h${w}" ${ST} stroke-width="1.9"/><path d="M3.5 17.5h13" ${ST} stroke-width="1.4"/>`;
+  }
+  // CoreXY: marco, pórtico arriba y la cama dentro, que solo baja.
+  const top = L.ams ? 6 : 2.5, gy = top + 4.3;
+  const h = 17.5 - top;
+  // Cerrada: esquinas redondas y cristal tintado. Abierta: perfiles rectos con escuadras y patas.
+  let s = L.frame === 'closed'
+    ? `<rect x="3" y="${top}" width="14" height="${h}" rx="1.8" fill="currentColor" fill-opacity=".16" stroke="currentColor" stroke-width="1.6"/>`
+    : `<rect x="3" y="${top}" width="14" height="${h - 1}" rx=".4" ${ST} stroke-width="1.6"/><path d="M3 ${top + 2.6}l2.6-2.6M17 ${top + 2.6}l-2.6-2.6M3.8 ${top + h - 1}v1.3M16.2 ${top + h - 1}v1.3" ${ST} stroke-width="1.3"/>`;
+  if (L.ams) s += `<rect x="4.5" y="1.5" width="11" height="3.2" rx="1" ${ST} stroke-width="1.4"/><circle cx="7.6" cy="3.1" r=".7" fill="currentColor"/><circle cx="10" cy="3.1" r=".7" fill="currentColor"/><circle cx="12.4" cy="3.1" r=".7" fill="currentColor"/>`;
+  s += `<path d="M3 ${gy}h14" ${ST} stroke-width="1.6"/>`;
+  if (L.heads === 2) s += nozzle(7.6, gy) + nozzle(12.4, gy);
+  else s += nozzle(10, gy);
+  if (L.heads === 'tc') s += [5.6, 8.6, 11.4, 14.4].filter((x) => Math.abs(x - 10) > 1).map((x) => `<rect x="${x - 0.9}" y="${top + 1.1}" width="1.8" height="1.6" rx=".4" fill="currentColor"/>`).join('');
+  const w = bedW(b, 7, 11);
+  return s + `<path d="M${10 - w / 2} 14.2h${w}" ${ST} stroke-width="1.8"/>`;
+}
 const printerName = () => { const b = BED_PRESETS[state.P.bedPreset]; return b && state.P.bedPreset !== 'custom' ? b.name : t('s.printer.bedPreset.o.custom', null, b?.name); };
-const printerKind = () => BED_PRESETS[state.P.bedPreset]?.kind || 'custom';
-const tabIcon = (id) => TAB_ICONS[id] ?? PRINTER_ICONS[printerKind()];
+const tabIcon = (id) => TAB_ICONS[id] ?? printerIcon(state.P.bedPreset);
 const svgIcon = (inner, cls = 'ico') => { const s = el('span', { class: cls, 'aria-hidden': 'true' }); s.innerHTML = `<svg viewBox="0 0 20 20">${inner}</svg>`; return s; };
 
 /** ¿Este ajuste está cambiado respecto al valor inicial? (la calibración es del perfil). */

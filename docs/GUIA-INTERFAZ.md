@@ -133,8 +133,12 @@ primera.
 - **Inspector** (`#params`, a la izquierda, donde se lee primero): buscador,
   cinco pestañas de icono y listas agrupadas (estilo Ajustes de iOS/macOS).
   Cada sección se pliega y tiene su «Más ajustes». El icono de «Impresión»
-  es la impresora elegida: marco cerrado (CoreXY), pórtico con la cama
-  saliendo (cama móvil) o boquilla (personalizada).
+  es la impresora elegida, compuesto con sus rasgos (`PRINTER_LOOK` en
+  main.js): cerrada con cristal tintado o marco abierto con escuadras (CoreXY),
+  pórtico en U o una sola columna con brazo y la cama saliendo (cama móvil),
+  unidad multicolor encima, doble boquilla, cabezales aparcados (cambiador de
+  herramientas) y cama más o menos ancha según su tamaño; boquilla para la
+  personalizada.
 - **Visor** (`.stage`): barra de vista flotante con iconos (abrir, espacio
   útil, corte, mostrar, colores, placas, vistas estándar y encuadrar),
   indicador de cálculo y notificaciones.
