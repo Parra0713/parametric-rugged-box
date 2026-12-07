@@ -102,6 +102,7 @@ export const DEFAULTS = {
   bedX: 220,
   bedY: 220,
   bedZ: 220,
+  plateMode: 'compact', // reparto en placas (vista «Placas» y exportación): compact | color | material | balanced | single
   printAids: 'auto',    // 'auto' | 'off': orejas, bisel de contacto y aletas
   aidsInPart: true,     // incluir las ayudas en el STL de la pieza
   finSpacing: 0,        // separación entre aletas (0 = automática ≈ 40 mm)
@@ -427,6 +428,10 @@ export const SCHEMA = [
     { k: 'bedZ', label: 'Altura Z', type: 'range', min: 100, max: 500, step: 1, unit: 'mm', adv: true },
     { k: 'lineWidth', label: 'Ancho de línea', type: 'range', min: 0.3, max: 0.8, step: 0.01, unit: 'mm', adv: true },
     { k: 'layerH', label: 'Altura de capa', type: 'range', min: 0.08, max: 0.32, step: 0.02, unit: 'mm', adv: true },
+    { k: 'plateMode', label: 'Organizar las placas', type: 'select', options: [
+      ['compact', 'Menos placas'], ['color', 'Por color'], ['material', 'Por material y ajustes'],
+      ['balanced', 'Repartidas por igual'], ['single', 'Una pieza por placa']],
+      hint: 'Se exporta igual que se ve en la vista «Placas»' },
   ]},
   // Perfil de calibración: estos valores son de la IMPRESORA y el material,
   // no del diseño. Se guardan aparte (perfil persistente) y se aplican a

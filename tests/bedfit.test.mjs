@@ -3,11 +3,14 @@
  *  - Una caja larga y estrecha que no cabe en X ni en Y pero sí en diagonal
  *    debe girarse el ángulo mínimo necesario.
  *  - Una caja que no cabe ni en diagonal debe proponer una inclinación.
+ *  - Modos de reparto en placas: sin solapes, dentro de la cama y fieles a su criterio.
+ *  - Reparto en tres hilos y entrega progresiva: mismo resultado que una pasada.
  */
 import Module from 'manifold-3d';
 import { init, build } from '../src/engine/engine.js';
 import { DEFAULTS } from '../src/engine/params.js';
-import { transformVerts, hull2D, fitAngle, tiltSolve, rotatedExtent } from '../src/bedfit.js';
+import { transformVerts, hull2D, fitAngle, tiltSolve, rotatedExtent, arrangePlates } from '../src/bedfit.js';
+import { mergeResults } from '../src/engine/merge.js';
 
 await init(Module);
 let fails = 0;
@@ -61,6 +64,62 @@ console.log('▶ Optimizador: caja larga que solo cabe plana recortando esquinas
   const base = r.parts.find((q) => q.id === 'base');
   const ff = fitAngle(hull2D(transformVerts(base.mesh.vert, base.mesh.numProp, base.print)), bed.x - 4, bed.y - 4);
   check(ff.ok, `la geometría real cabe plana tras aplicarlo (${ff.mode} ${ff.angle}°)`);
+}
+
+console.log('▶ Placas: cinco modos de reparto');
+{
+  const B = { x: 216, y: 216 };
+  const rect = (w, h) => [[0, 0], [w, 0], [w, h], [0, h]];
+  const items = [];
+  const groups = ['rigid', 'rigid', 'flex', 'insert'];
+  const sizes = [[150, 90], [150, 90], [140, 60], [100, 70], [60, 40], [60, 40], [80, 30], [120, 50]];
+  sizes.forEach(([w, h], i) => {
+    const hull = rect(w, h);
+    items.push({ partId: `p${i}`, hull, fit: fitAngle(hull, B.x, B.y), group: groups[i % 4] });
+  });
+  const res = {};
+  for (const mode of ['compact', 'color', 'material', 'balanced', 'single']) {
+    const pls = arrangePlates(items, B, mode);
+    res[mode] = pls;
+    let ok = pls.flatMap((p) => p.items).length === items.length;
+    for (const pl of pls) {
+      const r = pl.items.map((it) => ({ x0: it.x, y0: it.y, x1: it.x + it.ext.w, y1: it.y + it.ext.h }));
+      for (const a of r) if (a.x0 < -1e-6 || a.y0 < -1e-6 || a.x1 > B.x + 1e-6 || a.y1 > B.y + 1e-6) ok = false;
+      for (let i = 0; i < r.length; i++) for (let j = i + 1; j < r.length; j++) {
+        const a = r[i], b = r[j];
+        if (a.x0 < b.x1 - 1e-6 && b.x0 < a.x1 - 1e-6 && a.y0 < b.y1 - 1e-6 && b.y0 < a.y1 - 1e-6) ok = false;
+      }
+    }
+    check(ok, `${mode}: ${pls.length} placas, todo dentro y sin solapes`);
+  }
+  const n = (m) => res[m].length;
+  check(['color', 'material', 'balanced', 'single'].every((m) => n('compact') <= n(m)), 'compact usa el mínimo de placas');
+  check(res.material.every((p) => p.items.every((it) => it.group === p.group)), 'material: cada placa de un solo grupo');
+  check(res.single.every((p) => p.items.length === 1), 'single: una pieza por placa');
+  const load = (pls) => { const a = pls.map((p) => p.items.reduce((s, it) => s + it.ext.w * it.ext.h, 0)); return Math.max(...a) - Math.min(...a); };
+  check(n('balanced') === n('compact') && load(res.balanced) <= load(res.compact) + 1e-6, `balanced: ${n('balanced')} placas, desequilibrio ${Math.round(load(res.balanced))} ≤ ${Math.round(load(res.compact))} mm²`);
+}
+
+console.log('▶ Tres hilos: tapas de compartimentos aparte (grupo C)');
+{
+  const P = { ...DEFAULTS, innerL: 150, innerW: 100, baseDepth: 40, lidDepth: 22, orgCols: 3, orgRows: 2, orgCover: 'row', orgBCols: 3, orgBRows: 2, orgBCover: 'row', lidMode: 'org', insertMode: 'org', printAids: 'off' };
+  const sig = (r) => r.parts.map((p) => `${p.id}:${p.mesh.vert.length}:${p.mesh.tri.length}`).sort().join('|');
+  const one = build(P, null, { normals: false });
+  const parts = ['A', 'B', 'C'].map((g) => build(P, null, { normals: false, only: g, split3: true }));
+  check(sig(one) === sig(parts.reduce((a, b) => mergeResults(a, b))), `A+B+C = una pasada (${one.parts.length} piezas)`);
+  check(parts[2].parts.length > 0 && parts[2].parts.every((p) => p.id === 'orgPanel'), `C solo lleva tapas interiores (${parts[2].parts.length})`);
+}
+
+console.log('▶ Entrega progresiva: modelo primero, ayudas después');
+{
+  const P = { ...DEFAULTS, quality: 'preview', innerL: 251.5, innerW: 60 };
+  const r1 = build(P, null, { normals: false, noAids: true });
+  const pend = r1.parts.filter((p) => p.aidsPending);
+  check(pend.length > 0 && pend.every((p) => p.aids.length === 0), `sin ayudas: ${pend.length} piezas pendientes`);
+  const r2 = build(P, null, { normals: false });
+  check(r2.parts.filter((p) => pend.some((q) => q.id === p.id)).every((p) => p.aids.length > 0 && !p.aidsPending), 'pasada completa: ayudas listas');
+  const r3 = build(P, null, { normals: false, noAids: true });
+  check(r3.parts.every((p) => !p.aidsPending), 'repetida sin ayudas: ya salen de la caché');
 }
 
 console.log(fails ? `\n✘ ${fails} fallos` : '\n✔ Optimizador de cama correcto');

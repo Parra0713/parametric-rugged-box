@@ -21,7 +21,7 @@
   "author": "Parra0713",
   "license": "MIT",
   "dependencies": {
-    "manifold-3d": "^3.5.4",
+    "manifold-3d": "^3.5.5",
     "three": "^0.186.1"
   },
   "devDependencies": {

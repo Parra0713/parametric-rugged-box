@@ -50,7 +50,7 @@ registro interno del motor) y `logs/sweep-latest.json` (resumen). **Ejecuta
 | `src/style.css`, `docs/GUIA-INTERFAZ.md` | Variables de diseño y componentes; la guía de interfaz (obligatoria, ver abajo). |
 | `src/engine/orgLayout.js`, `organizer.js` | Compartimentos en tapa y base: `contentModes(P)` (qué lleva cada mitad), `orgBase(P, lw, side)` (dimensionado, en `derive`), `orgLayout(D, P, side)` → `D.org` (tapa) / `D.orgB` (base): celdas, ejes, tapas interiores, pozos, imanes. Geometría: `orgCavity(D, O, zB)`, `orgMech(D, O)` (bloques, pilares, cortes) y `orgPanel(D, O, p)`. |
 | `src/engine/calib.js`, `src/calibProfile.js` | Test de holguras: `calibPlan` (puro), `buildCalibration` (probetas, hilo R), `applyResults` (puro); perfiles persistentes. |
-| `src/engineClient.js`, `src/engine/merge.js` | Tres hilos: A + B (vista rápida `draft`, cada uno media caja: `build(P, svg, { only })`) y R (modelo completo `preview` y exportación `final`). `mergeResults` une A y B. |
+| `src/engineClient.js`, `src/engine/merge.js` | Hilos: A + B (vista rápida `draft`, cada uno media caja: `build(P, svg, { only })`) y R/R2/R3 (modelo completo `preview` y exportación `final`, repartidos por grupos). `mergeResults` une los grupos. |
 
 ## Convenciones y trampas conocidas
 
@@ -135,9 +135,21 @@ registro interno del motor) y `logs/sweep-latest.json` (resumen). **Ejecuta
   `aidsMemo` (huella de la malla + `AID_KEYS`) y `critMemo`. Si una pieza
   empieza a leer un parámetro nuevo, revisa LID_ONLY / NOT_LID / su clave:
   `perf.test.mjs` prueba cada parámetro de esas listas.
-- El modelo completo ('preview') se reparte en dos hilos (R: grupo A, R2:
-  grupo B) si `navigator.hardwareConcurrency ≥ 4`; la exportación ('final')
-  sigue en un hilo.
+- El modelo completo ('preview') y la exportación ('final') se reparten en
+  dos hilos (R: grupo A, R2: grupo B) si `navigator.hardwareConcurrency ≥ 4`
+  y en tres con ≥ 6 núcleos (R3: grupo C = tapas interiores de compartimentos,
+  `build(..., { split3: true })`; sin `split3` van en A/B como siempre).
+- Entrega progresiva (`progressive` en worker.js): primero
+  `build(..., { noAids: true })` (las piezas cuyas ayudas no están en
+  `aidsMemo` salen con `aids: []` y `aidsPending`) y, si hace falta, la pasada
+  completa. main.js pinta el parcial con `shown.lvl = 1` y lo sustituye el
+  completo (`lvl = 2`). No se reutiliza el sólido entre pasadas: rehecho desde
+  la malla cambia la triangulación y los soportes ya no serían idénticos.
+- Reparto en placas: `arrangePlates(items, bed, mode)` en bedfit.js con
+  `P.plateMode` (compact | color | material | balanced | single). Es un
+  parámetro de vista: está en `LAYOUT_KEYS` de main.js, no se manda al motor y
+  cambiarlo solo recoloca (`relayout`). La vista «Placas» y la exportación
+  usan el mismo `computeLayout`.
 - **Rendimiento de cada función nueva**: añade su entrada en `FEATURES` de
   `tests/budget.test.mjs` (con presupuesto de vista rápida, cambio de tapa,
   cambio de contenido y modelo completo, en ms de la máquina de referencia),

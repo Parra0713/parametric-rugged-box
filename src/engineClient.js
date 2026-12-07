@@ -6,13 +6,19 @@
  *           B: tapa, cierres, pasadores) y se unen con `mergeResults`.
  *   R     → modelo completo ('preview') cuando el usuario se detiene, y la
  *           exportación ('final'). Con ≥ 4 núcleos el modelo completo se
- *           reparte entre R (grupo A) y R2 (grupo B). Va en su propio hilo para que el cálculo
+ *           reparte entre R (grupo A) y R2 (grupo B), y con ≥ 6 núcleos las
+ *           tapas interiores van a un tercer hilo R3 (grupo C). Va en su propio hilo para que el cálculo
  *           largo (ayudas de impresión de cajas grandes) nunca retrase la
  *           vista rápida.
  *
  * En cada hilo solo se calcula un pedido a la vez y, al terminar, se salta al
  * más reciente: nunca se acumula trabajo atrasado. Los pedidos de
  * exportación tienen su propia cola y no los reemplaza la vista previa.
+ *
+ * Entrega progresiva (modelo completo): si a alguna pieza le faltan ayudas de
+ * impresión que no están en caché, cada hilo manda antes el modelo sin ellas
+ * (`partial`) y luego el completo; `onPartial` recibe la unión de lo último
+ * de cada hilo en cuanto todos han mandado algo.
  *
  * Si un hilo falla (error de WASM, memoria), se descarta, se crea otro y el
  * pedido en curso se repite una vez: un fallo puntual ya no deja la vista
@@ -23,6 +29,8 @@
  */
 import EngineWorker from './worker.js?worker&inline';
 import { mergeResults } from './engine/merge.js';
+
+const mergeAll = (rs) => rs.reduce((a, b) => mergeResults(a, b));
 
 let seq = 0;
 
@@ -61,13 +69,14 @@ class Lane {
     if (!job) return;
     if (job === this.slots.final) this.slots.final = null; else this.slots.normal = null;
     this.busy = job;
-    const { resolve, tries, kind, ...msg } = job;
+    const { resolve, tries, kind, onPartial, ...msg } = job;
     this.worker.postMessage(msg);
   }
 
   _done(msg) {
     const job = this.busy;
     if (!job || msg.id !== job.id) return;
+    if (msg.partial) { job.onPartial?.(msg); return; }   // sigue ocupado: falta el completo
     this.busy = null;
     if (!msg.ok && msg.fatal) {
       this.spawn();
@@ -94,6 +103,34 @@ export class EngineClient {
     // Con menos núcleos competiría con la vista rápida: un solo hilo.
     const cores = (typeof navigator !== 'undefined' && navigator.hardwareConcurrency) || 2;
     this.R2 = cores >= 4 ? new Lane('R2') : null;
+    // Con 6 o más, las tapas interiores (con sus ayudas, ~1 s cada una en
+    // cajas grandes) se calculan aparte: la mitad más lenta ya no las lleva.
+    this.R3 = cores >= 6 ? new Lane('R3') : null;
+  }
+
+  /**
+   * Modelo completo repartido entre R, R2 y R3 (según núcleos). `onPartial`
+   * recibe la vista sin las ayudas que faltan mientras se calculan.
+   */
+  async _split(kind, base, onPartial) {
+    const lanes = !this.R2 ? [[this.R, undefined]]
+      : this.R3 ? [[this.R, 'A'], [this.R2, 'B'], [this.R3, 'C']]
+        : [[this.R, 'A'], [this.R2, 'B']];
+    const split3 = !!this.R3;
+    const last = lanes.map(() => null);
+    let done = false;
+    const emit = () => {
+      if (done || !onPartial || last.some((m) => !m) || !last.some((m) => m.partial)) return;
+      onPartial({ ok: true, partial: true, r: mergeAll(last.map((m) => m.r)) });
+    };
+    const res = await Promise.all(lanes.map(([lane, only], i) => lane.run(kind, {
+      ...base, only, split3, progressive: !!onPartial,
+      onPartial: (m) => { last[i] = m; emit(); },
+    }).then((m) => { if (m.ok) { last[i] = m; emit(); } return m; })));
+    done = true;
+    const bad = res.find((m) => m.superseded) || res.find((m) => !m.ok);
+    if (bad) return bad.superseded ? { superseded: true } : bad;
+    return { ok: true, r: mergeAll(res.map((m) => m.r)) };
   }
 
   /** Vista rápida repartida en dos hilos. */
@@ -109,18 +146,9 @@ export class EngineClient {
     return { ok: true, r: mergeResults(a.r, b.r) };
   }
 
-  /** Modelo completo para la vista (calidad 'preview'). */
-  async refine(P, svg) {
-    const q = { ...P, quality: 'preview' };
-    if (!this.R2) return this.R.run('normal', { P: q, svg, normals: true });
-    const [a, b] = await Promise.all([
-      this.R.run('normal', { P: q, svg, normals: true, only: 'A' }),
-      this.R2.run('normal', { P: q, svg, normals: true, only: 'B' }),
-    ]);
-    if (a.superseded || b.superseded) return { superseded: true };
-    if (!a.ok) return a;
-    if (!b.ok) return b;
-    return { ok: true, r: mergeResults(a.r, b.r) };
+  /** Modelo completo para la vista (calidad 'preview'), con entrega progresiva. */
+  refine(P, svg, onPartial) {
+    return this._split('normal', { P: { ...P, quality: 'preview' }, svg, normals: true }, onPartial);
   }
 
   /** Probetas del test de holguras (cola de exportación: no las reemplaza la vista previa). */
@@ -129,17 +157,7 @@ export class EngineClient {
   }
 
   /** Modelo final para exportar (no lo reemplaza la vista previa). */
-  async final(P, svg) {
-    const q = { ...P, quality: 'final' };
-    if (!this.R2) return this.R.run('final', { P: q, svg, normals: false });
-    // Con R2 la exportación también va repartida en dos hilos.
-    const [a, b] = await Promise.all([
-      this.R.run('final', { P: q, svg, normals: false, only: 'A' }),
-      this.R2.run('final', { P: q, svg, normals: false, only: 'B' }),
-    ]);
-    if (a.superseded || b.superseded) return { superseded: true };
-    if (!a.ok) return a;
-    if (!b.ok) return b;
-    return { ok: true, r: mergeResults(a.r, b.r) };
+  final(P, svg) {
+    return this._split('final', { P: { ...P, quality: 'final' }, svg, normals: false });
   }
 }

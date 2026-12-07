@@ -115,38 +115,114 @@ export function tiltSolve(xyz, bed) {
 }
 
 /**
- * Empaqueta las piezas en placas.
- * @param items [{key, label, hull, height, fit}] — `fit` de fitAngle
- * @returns placas: [{items:[{key,label,angle,x,y}], used}]
+ * Empaquetado por estantes (de abajo arriba, de izquierda a derecha) en el
+ * orden dado. Cada pieza lleva ya su orientación (`ext` = extensión girada).
+ * @returns placas: [{items:[{...it, x, y}]}]
  */
-export function packPlates(items, bed, gap = 6) {
-  const sorted = [...items].sort((a, b) => b.fit.w * b.fit.h - a.fit.w * a.fit.h);
+function shelfPack(items, bed, gap) {
   const plates = [];
-  const newPlate = () => { const p = { items: [], shelves: [], y: 0 }; plates.push(p); return p; };
-  for (const it of sorted) {
-    const { w, h } = it.fit;
+  for (const it of items) {
+    const { w, h } = it.ext;
     let placed = false;
     for (const p of plates) {
-      // ¿Cabe en un estante existente?
       for (const s of p.shelves) {
-        if (h <= s.h && s.x + w <= bed.x) {
-          p.items.push({ ...it, x: s.x, y: s.y }); s.x += w + gap; placed = true; break;
-        }
+        if (h <= s.h && s.x + w <= bed.x) { p.items.push({ ...it, x: s.x, y: s.y }); s.x += w + gap; placed = true; break; }
       }
       if (placed) break;
-      // ¿Nuevo estante en esta placa?
       if (p.y + h <= bed.y && w <= bed.x) {
-        const s = { y: p.y, h, x: w + gap };
-        p.shelves.push(s); p.items.push({ ...it, x: 0, y: p.y }); p.y += h + gap; placed = true; break;
+        p.shelves.push({ y: p.y, h, x: w + gap }); p.items.push({ ...it, x: 0, y: p.y }); p.y += h + gap; placed = true; break;
       }
     }
-    if (!placed) {
-      const p = newPlate();
-      const s = { y: 0, h, x: w + gap };
-      p.shelves.push(s); p.items.push({ ...it, x: 0, y: 0 }); p.y = h + gap;
+    if (!placed) plates.push({ items: [{ ...it, x: 0, y: 0 }], shelves: [{ y: 0, h, x: w + gap }], y: h + gap });
+  }
+  return plates.map((p) => ({ items: p.items, used: p.y }));
+}
+
+/** Orientaciones a probar: la de `fitAngle` y girada 90° (si cabe). */
+function oriented(it, bed, policy) {
+  const a = it.fit.angle, b = a + 90;
+  const ea = rotatedExtent(it.hull, a), eb = rotatedExtent(it.hull, b);
+  const okB = eb.w <= bed.x && eb.h <= bed.y;
+  let useB = false;
+  if (okB && policy === 'wide') useB = eb.w > ea.w;            // lado largo en X
+  if (okB && policy === 'tall') useB = eb.h > ea.h;            // lado largo en Y
+  return useB ? { ...it, angle: b, ext: eb } : { ...it, angle: a, ext: ea };
+}
+
+const ORDERS = {
+  area: (p, q) => q.ext.w * q.ext.h - p.ext.w * p.ext.h,
+  height: (p, q) => q.ext.h - p.ext.h || q.ext.w - p.ext.w,
+  width: (p, q) => q.ext.w - p.ext.w || q.ext.h - p.ext.h,
+  side: (p, q) => Math.max(q.ext.w, q.ext.h) - Math.max(p.ext.w, p.ext.h),
+};
+
+/**
+ * Menos placas: prueba orientaciones (como encaja, lado largo en X o en Y) y
+ * órdenes (área, alto, ancho, lado mayor) y se queda con el reparto de menos
+ * placas; a igualdad, el que deja la última placa más vacía de altura usada.
+ */
+function compact(items, bed, gap) {
+  let best = null;
+  for (const pol of ['fit', 'wide', 'tall']) {
+    const or = items.map((it) => oriented(it, bed, pol));
+    for (const cmp of Object.values(ORDERS)) {
+      const pl = shelfPack([...or].sort(cmp), bed, gap);
+      const score = [pl.length, pl.length ? pl[pl.length - 1].used : 0];
+      if (!best || score[0] < best.score[0] || (score[0] === best.score[0] && score[1] < best.score[1] - 1e-6)) best = { pl, score };
     }
   }
-  return plates.map((p) => ({ items: p.items }));
+  return best ? best.pl : [];
+}
+
+/**
+ * Repartidas por igual: tantas placas como en «menos placas», con la
+ * superficie de piezas lo más igualada posible (mismo tiempo de impresión
+ * aproximado; útil con varias impresoras o para no dejar una placa larga).
+ */
+function balanced(items, bed, gap) {
+  const n = compact(items, bed, gap).length;
+  const area = (it) => it.ext.w * it.ext.h;
+  const or = items.map((it) => oriented(it, bed, 'fit')).sort((p, q) => area(q) - area(p));
+  const bins = Array.from({ length: n }, () => ({ items: [], area: 0 }));
+  for (const it of or) {
+    const order = [...bins].sort((p, q) => p.area - q.area);
+    const bin = order.find((b) => compact([...b.items, it], bed, gap).length === 1);
+    if (bin) { bin.items.push(it); bin.area += area(it); } else bins.push({ items: [it], area: area(it) });
+  }
+  return bins.filter((b) => b.items.length).map((b) => compact(b.items, bed, gap)[0]);
+}
+
+/**
+ * Reparte en placas según el modo:
+ *   compact  — menos placas
+ *   color    — una tanda de placas por color (sin cambiar de filamento)
+ *   material — rígido / flexible (TPU) / insertos: cada tanda con su perfil
+ *   balanced — mismas placas que compact, con la superficie repartida
+ *   single   — cada copia sola en su placa, centrada
+ * @param items [{partId, hull, fit, group?}] — `fit` de fitAngle
+ * @returns [{items:[{partId, angle, x, y, ext}], group}]
+ */
+export function arrangePlates(items, bed, mode = 'compact', gap = 6) {
+  if (mode === 'single') {
+    return items.map((it) => {
+      const ext = rotatedExtent(it.hull, it.fit.angle);
+      return { group: it.group, items: [{ ...it, angle: it.fit.angle, ext, x: (bed.x - ext.w) / 2, y: (bed.y - ext.h) / 2 }] };
+    });
+  }
+  const pack = mode === 'balanced' ? balanced : compact;
+  if (mode !== 'color' && mode !== 'material') return pack(items, bed, gap).map((p) => ({ items: p.items, group: null }));
+  const groups = [];
+  for (const it of items) {
+    let g = groups.find((x) => x.key === it.group);
+    if (!g) groups.push(g = { key: it.group, items: [] });
+    g.items.push(it);
+  }
+  return groups.flatMap((g) => compact(g.items, bed, gap).map((p) => ({ items: p.items, group: g.key })));
+}
+
+/** Compatibilidad: reparto de menos placas. */
+export function packPlates(items, bed, gap = 6) {
+  return arrangePlates(items, bed, 'compact', gap);
 }
 
 const round = (v, d) => Math.round(v * 10 ** d) / 10 ** d;

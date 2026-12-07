@@ -579,6 +579,15 @@ function addAids(D, P, pt, solidNative, normals, G = { hx: D.Lo / 2, hy: D.Wo / 
     D.fc, D.fcl, D.Li, D.Wi, D.Hb, D.Hl, D.topT, D.z0, D.lw, D.lh, D.t, D.gfFeet, D.Lo, D.Wo,
     D.hinge.xs, D.hinge.len, D.latch.xs, D.latch.span]);
   const hit = aidsMemo.get(key);
+  // Entrega progresiva: sin la ayuda en caché, la pieza sale ya (sin ayudas)
+  // y se marca pendiente; el hilo la completa en una segunda pasada.
+  if (!hit && D.noAids && P.printAids !== 'off') {
+    // (La segunda pasada rehace el sólido con sus booleanos: reconstruirlo
+    // desde la malla cambiaría la triangulación y las ayudas no saldrían
+    // idénticas a las de una sola pasada.)
+    pt.aids = []; pt.aidsPending = true;
+    return;
+  }
   if (hit) {
     aidsMemo.delete(key); aidsMemo.set(key, hit);              // LRU
     Object.assign(pt, {
@@ -786,6 +795,7 @@ export function build(P, svg, opt = {}) {
     P = { ...P, _tilted: true };
     D = derive(P);
   }
+  D.noAids = !!opt.noAids;               // ayudas solo si ya están en caché (entrega progresiva)
   const parts = [];
   const normals = opt.normals !== false;
   const report = [];
@@ -802,7 +812,10 @@ export function build(P, svg, opt = {}) {
     const z0 = D.z0;
     // Grupos para repartir el trabajo entre dos hilos: A = base, junta e
     // inserto de la base; B = tapa, cierres, pasadores e inserto de la tapa.
+    // Con `opt.split3` las tapas interiores (las dos mitades) van a un
+    // tercer grupo C: con 6 núcleos o más se calculan en su propio hilo.
     const want = (g) => !opt.only || opt.only === g;
+    const orgGroup = (side) => (opt.split3 ? 'C' : side === 'lid' ? 'A' : 'B');
 
     // Memoria: cada pieza, en cuanto tiene su malla y sus ayudas, libera todo
     // lo que creó en WASM (ver `release` en geo.js). La mecánica compartida
@@ -873,8 +886,8 @@ export function build(P, svg, opt = {}) {
     // Tapas interiores de los compartimentos. Las de la TAPA van en el grupo A
     // y las de la BASE en el B: así cada hilo de la vista rápida lleva una
     // mitad de la caja y las tapas interiores de la otra (van parejos).
-    if (want('A') && D.org && D.org.has) parts.push(...orgPanelParts(D, P, D.org, 'lid', z0, normals));
-    if (want('B') && D.orgB && D.orgB.has) parts.push(...orgPanelParts(D, P, D.orgB, 'base', z0, normals));
+    if (want(orgGroup('lid')) && D.org && D.org.has) parts.push(...orgPanelParts(D, P, D.org, 'lid', z0, normals));
+    if (want(orgGroup('base')) && D.orgB && D.orgB.has) parts.push(...orgPanelParts(D, P, D.orgB, 'base', z0, normals));
 
     // Junta: si el anillo no cabe en la cama se divide en tramos rectos
     // (cortes en los lados largos, donde la ranura es recta). El TPU se

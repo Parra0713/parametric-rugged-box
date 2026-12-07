@@ -60,11 +60,13 @@
         <label class="tgl"><input type="checkbox" id="section" /><span data-i18n="ui.section">Corte</span></label>
         <input type="range" id="sectionPos" class="mini-range" min="-150" max="150" step="0.5" value="0" aria-label="Posición del corte" data-i18n-aria="ui.sectionPos" hidden />
         <button id="btnShow" class="sm menubtn" popovertarget="showMenu" aria-haspopup="true" aria-expanded="false" title="Mostrar u ocultar el suelo y las piezas" data-i18n-title="ui.showTitle"><span id="btnShowText" data-i18n="ui.show">Mostrar</span><svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="m3 4.5 3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <button id="btnPlates" class="sm menubtn" popovertarget="platesMenu" aria-haspopup="true" aria-expanded="false" title="Cómo se reparten las piezas en las placas (así se exportan)" data-i18n-title="plates.title" hidden><span id="btnPlatesText">Menos placas</span><svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="m3 4.5 3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
         <button id="btnFit" class="sm" title="Encuadrar la caja en la vista" data-i18n="ui.fit" data-i18n-title="ui.fitTitle">Encuadrar</button>
       </div>
     </section>
 
     <div class="menu material" id="showMenu" popover aria-label="Mostrar" data-i18n-aria="ui.show"></div>
+    <div class="menu material" id="platesMenu" popover aria-label="Organizar las placas" data-i18n-aria="plates.menu"></div>
     <div class="menu material" id="configMenu" popover aria-label="Configuración" data-i18n-aria="ui.config"></div>
 
     <aside class="panel info" id="info" aria-label="Resultado" data-i18n-aria="ui.result"></aside>

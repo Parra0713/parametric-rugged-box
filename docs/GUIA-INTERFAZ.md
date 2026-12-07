@@ -75,6 +75,9 @@ obliga a adivinar por qué).
 - Mientras se calcula, la interfaz sigue respondiendo (la geometría va en
   hilos aparte) y un indicador discreto dice qué pasa («Calculando…»,
   «Afinando el modelo…»). Nunca una pantalla bloqueada ni un cursor de espera.
+- Lo lento llega por partes: el modelo completo se enseña en cuanto está y
+  las ayudas de impresión (soportes, aletas) se añaden después, con su propio
+  aviso. Nunca se enseña una versión más basta que la que se exporta.
 
 ## 6. El usuario manda, y puede equivocarse *(agencia, perdón)*
 
@@ -115,6 +118,11 @@ Cada tipo de dato tiene un único control, y se comporta como en el sistema:
   contenido se crea al abrir y se borra al cerrar. Lo que se enciende y se
   apaga son interruptores en filas, como en el Centro de control; si algo
   queda oculto, el propio botón lo dice («Mostrar · 1 oculta»).
+- **Lo que se ve es lo que se exporta**: el menú «Placas» (solo en la vista
+  de impresión) elige cómo se reparten las piezas (menos placas, por color,
+  por material y ajustes, repartidas por igual, una por placa). Cambiarlo
+  recoloca las placas sin recalcular la geometría, y la exportación, el LEEME
+  y los nombres de archivo (`placa_1_rojo.stl`) usan el mismo reparto.
 - **Ayuda ampliada** (`src/help.js`): solo en los ajustes que de verdad se
   prestan a confusión (20–30). La pista de una línea sigue debajo del
   control; el «?» abre una ficha con un esquema sin texto (vale para todos

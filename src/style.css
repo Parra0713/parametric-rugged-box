@@ -298,6 +298,11 @@ input[type=checkbox]:not(.switch), input[type=radio] { accent-color: var(--accen
 .menu-row.off .lbl { color: var(--text-2); }
 .menu button.menu-item { display: flex; width: 100%; justify-content: flex-start; background: transparent; color: var(--text); font-weight: 400; padding: 0 8px; min-height: 36px; }
 .menu button.menu-item:hover { background: var(--fill); }
+.menu button.menu-item.radio { align-items: flex-start; gap: 8px; padding: 6px 8px; text-align: left; white-space: normal; }
+.menu-item .ck { width: 14px; flex: none; color: var(--accent); visibility: hidden; }
+.menu-item[aria-checked="true"] .ck { visibility: visible; }
+.menu-item .txt { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.menu-item .txt small { font-size: 12px; color: var(--text-2); }
 .menu .menu-note { padding: 2px 8px 6px; font-size: 12px; color: var(--text-2); }
 
 /* ---------- Ayuda ampliada de un ajuste (botón «?» + ficha ilustrada) ---------- */

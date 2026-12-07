@@ -8,7 +8,7 @@ import { EngineClient } from './engineClient.js';
 import { Viewer, partGroup } from './viewer.js';
 import { hasFig, figSVG, HELP_ALIAS } from './help.js';
 import { parseSVG, placeSVG } from './svg.js';
-import { transformVerts, hull2D, fitAngle, tiltChoose, packPlates, rotatedExtent } from './bedfit.js';
+import { transformVerts, hull2D, fitAngle, tiltChoose, arrangePlates, rotatedExtent } from './bedfit.js';
 import { stlBinary, mergeMeshes, zipStore, download } from './export.js';
 import { parseContentSVG, maxCornerCut } from './content.js';
 import { pack } from './packer.js';
@@ -559,7 +559,7 @@ function setParam(k, v) {
     buildParams();
     controls[k]?.el?.focus({ preventScroll: true });
   }
-  schedule();
+  if (LAYOUT_KEYS.has(k)) relayout(); else schedule();
   persistSoon();
 }
 
@@ -599,7 +599,8 @@ function diffFromDefaults() {
  * la misma revisión).
  */
 let rev = 0;
-let shown = { rev: -1, full: false };
+// lvl: 0 vista rápida · 1 modelo completo sin las ayudas que faltan · 2 completo.
+let shown = { rev: -1, full: false, lvl: 0 };
 let draftRaf = 0, fullTimer = 0;
 const FULL_DELAY = 280; // ms sin cambios antes de calcular el modelo completo
 
@@ -612,8 +613,22 @@ function schedule() {
   updateBusy();
 }
 
+/** Parámetros que solo cambian el reparto en placas: no tocan la geometría. */
+const LAYOUT_KEYS = new Set(['plateMode']);
+
 function payload() {
-  return { P: { ...state.P, ...contentPayload() }, svg: placeSVG(state.svgRaw, state.P) };
+  const P = { ...state.P, ...contentPayload() };
+  for (const k of LAYOUT_KEYS) delete P[k];               // el motor no los usa: no invalidan sus cachés
+  return { P, svg: placeSVG(state.svgRaw, state.P) };
+}
+
+/** Rehace el reparto en placas con el modelo actual (sin recalcular la geometría). */
+function relayout() {
+  updatePlatesBtn();
+  if (!state.result) return;
+  state.layout = computeLayout(state.result);
+  if (!state.calibView) viewer.setData(state.result, state.layout, bed(), contentPolys());
+  if (shown.full) renderInfo(); else renderInfoLight();
 }
 
 async function rebuildDraft() {
@@ -624,29 +639,32 @@ async function rebuildDraft() {
   const { P, svg } = payload();
   const msg = await engine.draft(P, svg);
   if (msg.superseded) return;
-  apply(msg, my, false);
+  apply(msg, my, 0);
 }
 
 
 async function rebuildFull() {
   const my = rev;
   const { P, svg } = payload();
-  const msg = await engine.refine(P, svg);
+  // Entrega progresiva: el modelo llega antes que las ayudas de impresión
+  // que no estén en caché (las piezas son las definitivas; solo faltan ellas).
+  const msg = await engine.refine(P, svg, (part) => apply(part, my, 1));
   if (msg.superseded) return;
-  apply(msg, my, true);
+  apply(msg, my, 2);
 }
 
-function apply(msg, r, full) {
-  if (r < shown.rev || (r === shown.rev && shown.full && !full)) { updateBusy(); return; }
+function apply(msg, r, lvl) {
+  const full = lvl === 2;
+  if (r < shown.rev || (r === shown.rev && shown.lvl >= lvl)) { updateBusy(); return; }
   if (!msg.ok) {
     // Un error de la vista rápida se ignora si el modelo completo va a llegar.
     if (!full && r === rev) { updateBusy(); return; }
     setStatus('err', t('status.failed', { error: msg.error.split('\n')[0] })); console.error(msg.error);
-    shown = { rev: r, full };
+    shown = { rev: r, full, lvl };
     updateBusy();
     return;
   }
-  shown = { rev: r, full };
+  shown = { rev: r, full, lvl };
   const t0 = performance.now();
   state.result = msg.r;
   state.layout = computeLayout(msg.r);
@@ -664,7 +682,7 @@ function apply(msg, r, full) {
   paintRange(sp);
   const uiMs = Math.round(performance.now() - t0);
   // Estado discreto: qué se ve y cuánto tardó; el detalle, al pasar el ratón.
-  state.statusInfo = { full, ms: msg.r.ms, ui: uiMs, tris };
+  state.statusInfo = { full, lvl, ms: msg.r.ms, ui: uiMs, tris };
   showStatusInfo();
   updateBusy();
 }
@@ -673,7 +691,7 @@ function apply(msg, r, full) {
 function updateBusy() {
   const busy = $('#busy');
   if (shown.rev < rev) { busy.textContent = t('ui.computing'); busy.hidden = false; busy.dataset.kind = 'calc'; }
-  else if (!shown.full) { busy.textContent = t('ui.refining'); busy.hidden = false; busy.dataset.kind = 'draft'; }
+  else if (!shown.full) { busy.textContent = t(shown.lvl === 1 ? 'ui.aidsPending' : 'ui.refining'); busy.hidden = false; busy.dataset.kind = 'draft'; }
   else busy.hidden = true;
 }
 
@@ -706,7 +724,7 @@ function updateContent() {
 function showStatusInfo() {
   const s = state.statusInfo;
   if (!s) return;
-  setStatus('ok', s.full ? t('status.upToDate', { s: (s.ms + s.ui) / 1000 }) : t('status.draft'),
+  setStatus('ok', s.full ? t('status.upToDate', { s: (s.ms + s.ui) / 1000 }) : t(s.lvl === 1 ? 'status.noAids' : 'status.draft'),
     t(s.full ? 'status.detailFull' : 'status.detailDraft', { ms: s.ms, ui: s.ui, tris: s.tris }));
 }
 
@@ -723,9 +741,24 @@ function setStatus(kind, text, detail = '') {
 const bed = () => ({ x: state.P.bedX, y: state.P.bedY, z: state.P.bedZ });
 const EDGE = 2; // mm libres en el borde de la cama
 
+/*
+ * Reparto en placas. El modo (`P.plateMode`) es un parámetro de la caja: la
+ * vista «Placas» y la exportación llaman a esta misma función con el mismo
+ * resultado, así que lo que se ve es lo que se exporta.
+ */
+const PLATE_MODES = ['compact', 'color', 'material', 'balanced', 'single'];
+/** Grupo de una pieza para los modos por color y por material. */
+function plateGroup(mode, id) {
+  if (mode === 'color') return COLORS[id] || '#999';
+  if (mode === 'material') return id === 'gasket' ? 'flex' : id === 'insert' || id === 'insertLid' ? 'insert' : 'rigid';
+  return null;
+}
+const GROUP_ORDER = { rigid: 0, flex: 1, insert: 2 };
+
 /** Orienta cada pieza en la cama y empaqueta todas las copias en placas. */
 function computeLayout(res) {
   const B = bed();
+  const mode = PLATE_MODES.includes(state.P.plateMode) ? state.P.plateMode : 'compact';
   const fits = {};
   const items = [];
   for (const p of res.parts) {
@@ -738,8 +771,9 @@ function computeLayout(res) {
     const tilt = fit.ok ? null : tiltChoose(xyz, B);
     fits[p.key] = { ...fit, tilt, tooTall: zMax > B.z, height: zMax };
     const solo = (p.aids && p.aids.length) || p.tilt;
+    const group = plateGroup(mode, p.id);
     for (let k = 0; k < p.instances.length; k++) {
-      items.push({ partId: p.key, angle: fit.angle, fit, label: p.name, solo, hull });
+      items.push({ partId: p.key, id: p.id, angle: fit.angle, fit, label: p.name, solo, hull, group });
     }
     fits[p.key].aids = (p.aids || []).map((a) => a.name);
   }
@@ -747,15 +781,35 @@ function computeLayout(res) {
   // que es la colocación con la que el motor recortó las ayudas a la cama.
   const solo = items.filter((it) => it.solo).map((it) => {
     const e = rotatedExtent(it.hull, it.angle);
-    return { items: [{ partId: it.partId, angle: it.angle, tx: B.x / 2 - (e.x0 + e.w / 2), ty: B.y / 2 - (e.y0 + e.h / 2) }] };
+    return { group: it.group, items: [{ partId: it.partId, angle: it.angle, tx: B.x / 2 - (e.x0 + e.w / 2), ty: B.y / 2 - (e.y0 + e.h / 2) }] };
   });
-  const plates = packPlates(items.filter((it) => !it.solo), { x: B.x - 2 * EDGE, y: B.y - 2 * EDGE }).map((pl) => ({
-    items: pl.items.map((it) => ({
-      partId: it.partId, angle: it.angle,
-      tx: it.x - it.fit.x0 + EDGE, ty: it.y - it.fit.y0 + EDGE,
-    })),
+  const packed = arrangePlates(items.filter((it) => !it.solo), { x: B.x - 2 * EDGE, y: B.y - 2 * EDGE }, mode).map((pl) => ({
+    group: pl.group,
+    items: pl.items.map((it) => ({ partId: it.partId, angle: it.angle, tx: it.x - it.ext.x0 + EDGE, ty: it.y - it.ext.y0 + EDGE })),
   }));
-  return { fits, plates: [...solo, ...plates] };
+  let plates = [...solo, ...packed];
+  if (mode === 'color' || mode === 'material') {
+    // Cada tanda junta (sin cambiar de filamento ni de perfil entre placas).
+    const rank = (g) => (mode === 'material' ? GROUP_ORDER[g] ?? 9 : items.findIndex((it) => it.group === g));
+    plates = plates.map((pl, i) => ({ pl, i })).sort((a, b) => rank(a.pl.group) - rank(b.pl.group) || a.i - b.i).map((x) => x.pl);
+  }
+  return { fits, plates, mode };
+}
+
+/** Contenido de una placa en palabras: «Base, Cierre ×2». */
+function plateContents(pl, byId) {
+  const n = new Map();
+  for (const it of pl.items) n.set(it.partId, (n.get(it.partId) || 0) + 1);
+  return [...n].map(([k, c]) => pname(byId[k]) + (c > 1 ? ` ×${c}` : '')).join(', ');
+}
+/** Nombre de archivo seguro a partir de la tanda. */
+const tagSlug = (s) => s.toLowerCase().replace(/[\s,/()·]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '');
+
+/** Nombre corto de la tanda de una placa (modos por color y por material). */
+function plateTag(layout, pl, byId) {
+  if (layout.mode === 'material') return t(`plates.g.${pl.group}`);
+  if (layout.mode === 'color') return [...new Set(pl.items.map((it) => t(`show.${partGroup(byId[it.partId].id)}`)))].join(', ');
+  return '';
 }
 
 /* ------------------------------------------------------------------ */
@@ -963,7 +1017,12 @@ function renderInfo() {
     ...tilted.map((p) => el('p', { class: 'small' }, t('info.tiltDetail', {
       name: pname(p), a: p.tilt.alpha, axis: p.tilt.axis, cut: fmtN(p.tilt.cut), contact: fmtN(p.tilt.contact), fins: p.tilt.finCount,
       pct: Math.round(100 * p.tilt.finVol / Math.max(1, p.tilt.wedgeVol)), ov: p.tilt.ovCount || 0 }))),
-    el('p', { class: 'small', style: 'margin-top:8px' }, t('info.platesHint', { n: nPl }))));
+    el('p', { class: 'small', style: 'margin-top:8px' }, t('info.platesHint', { n: nPl, mode: plateModeText(state.layout.mode) })),
+    kv(state.layout.plates.map((pl, k) => {
+      const byId = Object.fromEntries(parts.map((p) => [p.key, p]));
+      const tag = plateTag(state.layout, pl, byId);
+      return [t('info.plateN', { n: k + 1 }) + (tag ? ` · ${tag}` : ''), plateContents(pl, byId)];
+    }))));
 
   const fl = D.filament || {};
   info.append(fold('mech', t('info.mechTitle'),
@@ -1300,7 +1359,8 @@ async function exportZip() {
         return out;
       });
       const mg = mergeMeshes(meshes);
-      files.push({ name: `${t('file.platesDir')}/${t('file.plate', { n: k + 1 })}.stl`, data: stlBinary(mg.xyz, mg.tri, `plate ${k + 1}`) });
+      const tag = plateTag(layout, pl, byId);
+      files.push({ name: `${t('file.platesDir')}/${t('file.plate', { n: k + 1 })}${tag ? '_' + tagSlug(tag) : ''}.stl`, data: stlBinary(mg.xyz, mg.tri, `plate ${k + 1}`) });
     });
     files.push({ name: t('file.readme'), data: readme(r, layout) });
     files.push({ name: t('file.params'), data: JSON.stringify(configData(), null, 2) });
@@ -1343,6 +1403,12 @@ function readme(r, layout) {
     t('readme.outer', { l: D.outerL, w: D.outerW, h: D.outerH }), '',
     t('readme.parts'),
     ...r.parts.map((p) => `  - ${pname(p)} × ${p.instances.length}  [${t(`mat.${p.id}`, null, p.material)}]  → ${orientText(layout.fits[p.key], p)}`),
+    '',
+    t('readme.plates', { mode: plateModeText(layout.mode) }),
+    ...(() => {
+      const byId = Object.fromEntries(r.parts.map((p) => [p.key, p]));
+      return layout.plates.map((pl, k) => { const tag = plateTag(layout, pl, byId); return `  - ${t('file.plate', { n: k + 1 })}${tag ? '_' + tagSlug(tag) : ''}.stl: ${plateContents(pl, byId)}`; });
+    })(),
     '',
     ...(extra.length ? [t('readme.extra'), ...extra, ''] : []),
     t('readme.settings'),
@@ -1557,6 +1623,30 @@ function fillConfigMenu() {
 }
 menuFor($('#btnConfig'), $('#configMenu'), fillConfigMenu);
 
+/* --- Organizar las placas (vista «Placas») --- */
+const PLATE_ITEM = (() => { for (const g of SCHEMA) for (const it of g.items) if (it.k === 'plateMode') return [g, it]; return null; })();
+const plateModeText = (v) => optionText(PLATE_ITEM[0], PLATE_ITEM[1], v, Object.fromEntries(PLATE_ITEM[1].options)[v]);
+function updatePlatesBtn() {
+  $('#btnPlatesText').textContent = plateModeText(state.P.plateMode || 'compact');
+}
+function fillPlatesMenu() {
+  const m = $('#platesMenu');
+  const cur = state.P.plateMode || 'compact';
+  m.replaceChildren(
+    el('div', { class: 'menu-sub' }, t('plates.menu')),
+    ...PLATE_MODES.map((v) => el('button', { class: 'menu-item radio', role: 'menuitemradio', 'aria-checked': String(v === cur), onclick: () => {
+      m.hidePopover();
+      if (v === cur) return;
+      setParam('plateMode', v);
+      controls.plateMode?.set(v);
+      updatePlatesBtn();
+    } },
+    el('span', { class: 'ck', 'aria-hidden': 'true' }, '✓'),
+    el('span', { class: 'txt' }, plateModeText(v), el('small', {}, t(`plates.d.${v}`))))),
+    el('hr'), el('div', { class: 'menu-note' }, t('plates.note')));
+}
+menuFor($('#btnPlates'), $('#platesMenu'), fillPlatesMenu);
+
 /* ------------------------------------------------------------------ */
 /*  Barra del visor                                                   */
 /* ------------------------------------------------------------------ */
@@ -1567,6 +1657,8 @@ $('#modeSeg').addEventListener('click', (e) => {
   viewer.setMode(b.dataset.mode);
   // "Abrir" solo tiene sentido con la caja montada: se muestra lo que aplica.
   $('#openWrap').hidden = b.dataset.mode !== 'assembled';
+  $('#btnPlates').hidden = b.dataset.mode !== 'print';
+  updatePlatesBtn();
 });
 $('#open').addEventListener('input', (e) => viewer.setOpen(Number(e.target.value)));
 $('#inner').addEventListener('change', (e) => viewer.setInterior(e.target.checked));
@@ -1630,6 +1722,7 @@ onLang(() => {
   langSel.value = lang();
   translateStatic();
   updateShowBtn();
+  updatePlatesBtn();
   buildParams();
   if (state.result && shown.full) renderInfo(); else if (state.objects.length) updateContent();
   showStatusInfo();
