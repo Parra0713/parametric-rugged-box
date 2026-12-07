@@ -1169,7 +1169,7 @@ function renderInfo() {
 
   /* --- Avisos y sugerencias: junto al resultado, sin interrumpir --- */
   const notes = el('section', { class: 'plainwrap' });
-  const alert = (cls, title, text, node) => {
+  const addAlert = (cls, title, text, node) => {
     const b = el('button', { class: 'alert ' + cls, title: text ? `${title}: ${text}` : title },
       el('span', { class: 'adot', 'aria-hidden': 'true' }), el('strong', {}, title), text ? el('span', { class: 'atext' }, text) : '');
     b.addEventListener('click', () => {
@@ -1183,7 +1183,7 @@ function renderInfo() {
     const box = el('div', { class: 'callout warn', 'data-note': 'warn' }, el('h3', {}, t('info.warnTitle', { n: D.warn.length })),
       el('ul', {}, D.warn.map((w) => el('li', {}, tm(w)))));
     notes.append(box);
-    alert('warn', t('info.alertWarn', { n: D.warn.length }), tm(D.warn[0]), box);
+    addAlert('warn', t('info.alertWarn', { n: D.warn.length }), tm(D.warn[0]), box);
   }
   // Lo que hay que tener además de lo impreso (imanes, cordón, filamento).
   const extra = [];
@@ -1204,7 +1204,7 @@ function renderInfo() {
   if (extra.length) {
     const box = el('div', { class: 'callout', 'data-note': 'extra' }, el('h3', {}, t('info.extraTitle')), el('ul', {}, extra.map((x) => el('li', {}, x))));
     notes.append(box);
-    alert('need', t('info.extraTitle'), extra[0], box);
+    addAlert('need', t('info.extraTitle'), extra[0], box);
   }
 
   /* --- Modo ahorro --- */
@@ -1234,7 +1234,7 @@ function renderInfo() {
           el('div', { class: 'small' }, a.fit.mode === 'diagonal' ? t('info.flat.diagonal', { a: Math.round(a.fit.angle) }) : t('info.flat.fits'))), btn));
     });
     notes.append(box);
-    alert('tip', t('info.flat.title'), t('info.alertOptions', { n: o.alts.length }), box);
+    addAlert('tip', t('info.flat.title'), t('info.alertOptions', { n: o.alts.length }), box);
   }
   if (notes.children.length) info.append(notes);
 
