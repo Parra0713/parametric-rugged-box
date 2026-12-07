@@ -1,208 +1,189 @@
-# Guía de diseño de la interfaz — los diez mandamientos
+# Guía de diseño de la interfaz
 
-La interfaz de Rugged Box sigue la filosofía de las *Human Interface
-Guidelines* de Apple: la herramienta desaparece y queda el trabajo. Esta guía
-es **obligatoria** para cualquier cambio en `index.html`, `src/style.css`,
-`src/main.js`, `src/viewer.js` y en los textos del esquema
-(`SCHEMA` en `src/engine/params.js`).
+La interfaz de Rugged Box sigue el diseño y la filosofía de Apple (*Human
+Interface Guidelines*): la herramienta se aparta y queda la caja. Esta guía
+explica **por qué** la interfaz es como es y fija unas pocas reglas firmes.
+Todo lo demás (distribución, componentes, tamaños, colores concretos) se
+puede replantear si el resultado es más claro, más cómodo o más ligero: basta
+con que sea coherente en toda la app y quede escrito aquí.
 
-Los principios de Apple de los que sale cada mandamiento van entre paréntesis:
-propósito, agencia, responsabilidad, familiaridad, flexibilidad, sencillez,
-artesanía y deleite (y los tres clásicos: claridad, deferencia y profundidad).
-
-`node tests/ui-guide.test.mjs` comprueba solo lo que se puede medir (está en
-`npm test`); `npm run test:ui` lo comprueba en un navegador real.
+`node tests/ui-guide.test.mjs` comprueba lo que se puede medir sin navegador
+(está en `npm test`); `npm run test:ui` lo comprueba en un navegador real.
 
 ---
 
-## 1. La caja es la protagonista *(deferencia, propósito)*
+## Reglas firmes
 
-El visor 3D ocupa el centro y todo lo demás se aparta: paneles neutros, sin
-color decorativo, sin sombras ni bordes que no separen nada. Lo que flota
-sobre el visor (barra de vistas, avisos de cálculo, notificaciones) es
-translúcido para que la caja se siga viendo detrás.
+No se negocian, se cambie lo que se cambie:
 
-- Un panel nuevo solo se justifica si ayuda a decidir algo sobre la caja.
-- Nada de logotipos grandes, lemas, banners ni "novedades".
+1. **Offline y privada**: un solo archivo que funciona sin red; nada se sube
+   ni se pide a un servidor. Lo que se guarda va al `localStorage` del
+   navegador o a un archivo que el usuario descarga.
+2. **Nada se pierde**: cada función y cada personalización que existe sigue
+   existiendo tras un rediseño (puede cambiar de sitio, no desaparecer).
+3. **Deshacer siempre** (Ctrl/⌘+Z, Ctrl/⌘+Mayús+Z y sus botones;
+   `remember()` ANTES de cambiar `state.P`). Lo reversible no pregunta: se
+   hace y se ofrece «Deshacer». Lo irreversible se confirma con `sheet()` y
+   el verbo en el botón. **Prohibido `alert`/`confirm`/`prompt`.**
+4. **Para todo el mundo**: teclado completo con foco visible, nombre
+   accesible en cada control, 44 px con el dedo, claro y oscuro, «reducir
+   movimiento», «más contraste», contraste AA (texto ≥ 4,5:1) y sin
+   desplazamiento horizontal en 390 px.
+5. **Ligera**: el visor dibuja solo cuando algo cambia, la geometría va en
+   hilos, el panel no se repinta al escribir y **todo lo que se crea se
+   libera** (diálogos, menús, temporizadores, URLs, geometrías; historial
+   con tope).
+6. **Tres idiomas**: ningún texto escrito a mano en `main.js`; todo pasa por
+   `t()` con claves en `es`, `en` y `ru`.
 
-## 2. Claro antes que denso *(claridad, sencillez)*
+## Principios
 
-- Tipografía del sistema (`--font`: San Francisco en Apple, Segoe UI
-  Variable en Windows). 13 px de base, 12 px para lo secundario, nunca menos.
-- La jerarquía se hace con **tamaño y peso**, no con MAYÚSCULAS, ni con
-  cajas dentro de cajas, ni con tipografía monoespaciada (solo el registro).
-  Cifras tabulares (`font-variant-numeric: tabular-nums`) para que las cotas
-  no bailen.
-- Frase normal en todo: «Tapa interior», no «TAPA INTERIOR» ni «Tapa
-  Interior». Las etiquetas no acaban en punto.
-- Se habla como el usuario, no como el motor: «compartimentos», «tapa
-  interior», «espacio útil»; nunca `orgB`, `lidMode` ni «grupo A».
-- Los números llevan su unidad pegada al valor y coma decimal en los textos.
+### 1. La caja es la protagonista *(deferencia)*
 
-## 3. Un solo acento, y el color nunca va solo *(claridad, responsabilidad)*
+El visor ocupa casi toda la ventana. Lo demás se aparta: el inspector a la
+derecha, la barra arriba y, sobre el visor, solo capas translúcidas
+(tarjeta de resultado, barra de vista, avisos) que dejan ver la caja detrás.
+El resultado está a la vista sin buscarlo: la tarjeta flotante dice el
+espacio útil, si cabe plana, cuántas placas y los avisos.
 
-- El naranja de la tapa (`--accent`, `--accent-fill`) marca **solo** lo
-  interactivo seleccionado y la acción principal de cada sitio (una por
-  vista: «Exportar todo»).
-- Verde, ámbar y rojo (`--ok`, `--warn`, `--err`) son estado, nunca
-  decoración, y siempre van con texto («Cabe plana», «2 avisos»): nadie
-  depende de distinguir un color.
-- Contraste AA: texto ≥ 4,5:1 sobre su fondo, en claro y en oscuro. Los
-  valores están en `:root`; no se escriben colores sueltos en los
-  componentes.
+### 2. Claro antes que denso *(claridad)*
 
-## 4. Se enseña solo lo que aplica *(sencillez, flexibilidad)*
+Tipografía del sistema (`--font`), 13 px de base y nunca menos de 11 px
+(solo en rótulos de iconos). Jerarquía por tamaño y peso, nunca MAYÚSCULAS
+ni monoespaciada (salvo el registro). Frase normal, sin punto final en
+etiquetas. Palabras del usuario («compartimentos», «espacio útil»), nunca
+del motor (`orgB`, «grupo A»). Cifras tabulares, con su unidad pegada.
 
-Revelación progresiva en tres niveles:
+### 3. Un acento y color con significado *(claridad)*
 
-1. **Por defecto**, lo que casi todo el mundo toca. Todo ajuste tiene un
-   valor inicial bueno: la caja por defecto es imprimible sin tocar nada.
-2. **Según lo elegido**: un ajuste aparece cuando su opción está activa
-   (`when: (P) => …` en el esquema). Sin imanes no se ve «Diámetro del
-   imán»; sin compartimentos no se ven columnas ni filas.
-3. **Ajustes avanzados**: detrás de su interruptor (`adv: true`), y el grupo
-   dice cuántos hay ocultos.
+El naranja de la tapa es lo interactivo seleccionado y la acción principal
+(una por pantalla: «Exportar…»). Verde, ámbar y rojo son estado y siempre
+van con texto. Los colores se definen una vez en `:root` con
+`light-dark(claro, oscuro)` y los componentes solo usan variables.
 
-Lo que no aplica **se oculta**, no se desactiva en gris (un control gris
-obliga a adivinar por qué).
+### 4. Poco a la vez, todo a mano *(sencillez, flexibilidad)*
 
-## 5. Se toca y se ve *(manipulación directa, respuesta inmediata)*
+Revelación progresiva: lo básico a la vista; lo que depende de otra opción
+aparece con ella (`when`, se oculta, no se pone en gris); lo avanzado
+(`adv`) detrás de «Más ajustes» **en su propia sección**, sin un
+interruptor global que lo abra todo. El buscador encuentra cualquier ajuste
+(también los avanzados) en cualquier pestaña. Nada tiene que ser difícil de
+encontrar, pero nada tiene que estar siempre delante.
 
-- Cada cambio se ve en el visor en el siguiente fotograma (vista rápida) y
-  se afina solo. **No existe el botón «Aplicar»** para un parámetro.
-- El deslizador y su campo numérico son el mismo valor: mover uno mueve el
-  otro, y se puede escribir una cifra exacta.
-- Mientras se calcula, la interfaz sigue respondiendo (la geometría va en
-  hilos aparte) y un indicador discreto dice qué pasa («Calculando…»,
-  «Afinando el modelo…»). Nunca una pantalla bloqueada ni un cursor de espera.
-- Lo lento llega por partes: el modelo completo se enseña en cuanto está y
-  las ayudas de impresión (soportes, aletas) se añaden después, con su propio
-  aviso. Nunca se enseña una versión más basta que la que se exporta.
+### 5. Se toca y se ve *(manipulación directa)*
 
-## 6. El usuario manda, y puede equivocarse *(agencia, perdón)*
+Sin botón «Aplicar». Deslizador y campo son el mismo valor; las flechas
+suben y bajan (Mayús × 10, Alt ÷ 10). Cada cambio se ve en el siguiente
+fotograma (vista rápida) y se afina solo; un indicador discreto dice qué
+pasa. Lo lento llega por partes. Lo que se ve en «Placas» es lo que se
+exporta.
 
-- **Deshacer y rehacer siempre**: Ctrl/⌘+Z y Ctrl/⌘+Mayús+Z, y sus botones.
-  Arrastrar un deslizador cuenta como un solo paso.
-- Lo que se puede deshacer **no pregunta**: se hace y se ofrece «Deshacer»
-  en la notificación (restablecer la caja, quitar un objeto o el logo).
-- Lo irreversible (borrar un perfil, descartar un test) se confirma en una
-  hoja propia, con el verbo de la acción en el botón («Borrar», no
-  «Aceptar»), el foco en «Cancelar» y Esc para salir.
-- **Prohibido** `alert()`, `confirm()` y `prompt()` del navegador: bloquean
-  la página, no se pueden estilar ni traducir y rompen el foco.
-- Nada se guarda ni se descarga sin que el usuario lo pida.
+### 6. El usuario manda *(agencia)*
 
-## 7. Lo de siempre, donde siempre *(familiaridad, consistencia)*
+Deshacer con nombre («Deshacer Largo»). Cada ajuste cambiado se marca y
+tiene su «Restablecer»; la pestaña dice si dentro hay cambios. Abrir,
+guardar y copiar el enlace de una caja, y «Mis cajas» guardadas en el
+navegador. El inspector se puede ocultar para ver la caja a pantalla
+completa. Apariencia automática, clara u oscura.
 
-Cada tipo de dato tiene un único control, y se comporta como en el sistema:
+### 7. Lo de siempre, donde siempre *(familiaridad)*
 
 | Dato | Control |
 | --- | --- |
-| Sí / no | Interruptor |
-| Una opción entre varias | Menú desplegable (o segmentos si son 2–4 vistas) |
+| Sí / no | Interruptor (`role="switch"`) |
+| Una entre varias | Menú desplegable (segmentos si son 2–4 vistas) |
 | Número | Deslizador + campo con unidad |
-| Acción | Botón con verbo («Exportar todo», «Añadir objetos…») |
-| Secciones del trabajo | Control segmentado (pestañas) |
-| Varias opciones a mano sin ocupar sitio | Botón con flecha (`.menubtn`) que abre un menú emergente: acciones o interruptores |
-| Explicación larga de un ajuste | Botón «?» junto a la etiqueta que abre su ficha ilustrada |
+| Acción | Botón con verbo («…» si pide algo más) |
+| Secciones del trabajo | Pestañas del inspector (icono + nombre) |
+| Opciones de vista | Botón de icono en la barra del visor que abre un menú |
+| Explicación larga | Botón «?» que abre su ficha ilustrada |
 
-- Los puntos suspensivos en un botón avisan de que pide algo más antes de
-  actuar («Renombrar…», «Borrar…»).
-- Una cosa se llama igual en el panel, en los avisos, en el LEEME y en los
-  nombres de archivo.
-- El orden de las pestañas es el del trabajo: caja → contenido → tapa →
-  mecánica → impresión.
-- **Menús emergentes** («Mostrar», «Configuración»): popover nativo con
-  `popovertarget` (`menuFor` en main.js). Se cierran con clic fuera o Esc,
-  devuelven el foco al botón, las flechas recorren las opciones y el
-  contenido se crea al abrir y se borra al cerrar. Lo que se enciende y se
-  apaga son interruptores en filas, como en el Centro de control; si algo
-  queda oculto, el propio botón lo dice («Mostrar · 1 oculta»).
-- **Lo que se ve es lo que se exporta**: el menú «Placas» (solo en la vista
-  de impresión) elige cómo se reparten las piezas (menos placas, por color,
-  por material y ajustes, repartidas por igual, una por placa). Cambiarlo
-  recoloca las placas sin recalcular la geometría, y la exportación, el LEEME
-  y los nombres de archivo (`placa_1_rojo.stl`) usan el mismo reparto.
-- **Colores** (menú del visor): de entrada, una paleta corta de colores de
-  filamento bien distintos (con «Original» primero) por pieza; el
-  interruptor «Control total del color» añade el selector del sistema y el
-  código hexadecimal, que son el mismo valor. El botón dice cuántos se han
-  cambiado y todo se deshace como cualquier ajuste.
-- **Ayuda ampliada** (`src/help.js`): solo en los ajustes que de verdad se
-  prestan a confusión (20–30). La pista de una línea sigue debajo del
-  control; el «?» abre una ficha con un esquema sin texto (vale para todos
-  los idiomas, colores solo por clases `f-*`) y dos párrafos
-  (`help.<clave>`) que dicen qué hace, cuándo usarlo y qué se pierde.
+Una cosa se llama igual en el inspector, los avisos, el LEEME y los
+archivos. Orden del trabajo: caja → contenido → tapa → mecánica → impresión.
+Los menús son popovers nativos (`menuFor`): se cierran con clic fuera o Esc,
+devuelven el foco, las flechas recorren las opciones y su contenido se crea
+al abrir y se borra al cerrar. Los atajos son los habituales (⌘K buscar,
+⌘E exportar, ⌘S guardar, ⌘O abrir, 1–3 vistas, F encuadrar, ? ver
+atajos).
 
-## 8. Se informa sin interrumpir *(responsabilidad)*
+### 8. Informar sin interrumpir *(responsabilidad)*
 
-- El estado va en su sitio: insignias en el resumen, avisos junto al
-  resultado, y notificaciones breves que se van solas para lo puntual
-  («Medidas copiadas», «Exportado: …»).
-- Un aviso dice **qué pasa y qué hacer**: «No caben con estas medidas.
-  Agranda la caja o elige "Ajustarlo al contenido"», no «Error de acomodo».
-- Los errores no piden perdón ni culpan; nunca se enseña una traza al
-  usuario (va a la consola y al registro descargable).
-- Un sitio vacío invita a actuar: «Todavía no hay objetos. Añade el calco…».
-- Lo que hay que comprar o cortar además de imprimir (imanes, cordón,
-  filamento) se dice en el resumen y en el LEEME, con cantidades.
+`toast()` para lo puntual, avisos en la tarjeta de resultado, mensajes que
+dicen qué pasa y qué hacer. Lo que hay que comprar o cortar (imanes, cordón,
+filamento), con cantidades, en el resumen y en el LEEME. Un sitio vacío
+invita a actuar.
 
-## 9. Para todo el mundo *(accesibilidad)*
+### 9. Oficio *(artesanía, deleite)*
 
-- Todo se maneja con teclado; el foco es visible (`:focus-visible`, anillo
-  del acento) y sigue el orden de lectura. Al repintar un panel, el foco
-  vuelve al control que se estaba usando.
-- Cada control tiene nombre accesible (`<label>`, `aria-label`); los
-  botones de icono, también. Los interruptores llevan `role="switch"`; el
-  estado en vivo, `role="status"` / `aria-live`.
-- Objetivos de 28 px con ratón y **44 px con el dedo**
-  (`@media (pointer: coarse)`).
-- Se respetan los ajustes del sistema: claro/oscuro, «reducir movimiento»
-  (sin animaciones) y «más contraste».
-- La página funciona de 360 px a pantalla completa: en estrecho, el visor
-  arriba y los paneles debajo, sin desplazamiento horizontal.
+Rejilla de 4 px; radios `--r-s` / `--r-m` / `--r-l` (8 / 12 / 18).
+Movimiento de 150–250 ms que explica un cambio; las ilustraciones de la
+ayuda (`fa-*`) son la única excepción (bucle lento solo con la ficha
+abierta; fija con «reducir movimiento»). El deleite es que todo encaje a la
+primera.
 
-## 10. Hecha con oficio, y rápida *(artesanía, deleite)*
+---
 
-- Rejilla de 4 px; radios 6 (controles), 10 (grupos) y 14 (hojas y
-  materiales flotantes). Alineaciones exactas: una etiqueta torcida es un
-  fallo, no un detalle.
-- El movimiento explica un cambio (un interruptor que se desliza, una hoja
-  que aparece) y dura 150–250 ms. Nada se mueve porque sí.
-  **Única excepción**: las ilustraciones de la ayuda (`fa-*`) son un bucle
-  lento (2–3 s) que enseña cómo se mueve o encaja una pieza; solo corren
-  mientras la ficha está abierta y, con «reducir movimiento», se ve la
-  figura fija, dibujada para entenderse sin animación.
-- El rendimiento es parte del diseño: el visor solo dibuja cuando algo
-  cambia; al escribir en un campo no se repinta el panel; nada de trabajo
-  pesado en el hilo de la interfaz.
-- **No se deja basura**: cada geometría, material, temporizador, URL de
-  descarga, diálogo y escucha que se crea se libera al dejar de usarse (los
-  diálogos se eliminan al cerrarse, las notificaciones limpian su
-  temporizador, el visor hace `dispose()` de lo que quita, el historial
-  tiene tope).
-- El deleite es que todo encaje a la primera: valores por defecto que
-  funcionan, textos que se entienden y una caja que sale bien impresa.
+## Estructura de la ventana
+
+- **Barra de la ventana** (`header.top`): marca, nombre y medidas de la caja
+  con el estado debajo; vistas (Montada · Despiece · Placas) en el centro;
+  deshacer/rehacer, buscar, ocultar el inspector, menú «Más» (abrir,
+  guardar, copiar enlace, mis cajas, STL por pieza, restablecer, apariencia,
+  idioma, atajos) y el botón principal «Exportar…».
+- **Visor** (`.stage`): tarjeta de resultado flotante (`#info`: resumen y
+  avisos siempre; contenido, cama, mecánica, piezas y registro bajo
+  «Detalles»), barra de vista flotante con iconos (abrir, espacio útil,
+  corte, mostrar, colores, placas, vistas estándar y encuadrar), indicador
+  de cálculo y notificaciones.
+- **Inspector** (`#params`, a la derecha): buscador, cinco pestañas de icono
+  y listas agrupadas (estilo Ajustes de iOS/macOS). Cada sección se pliega y
+  tiene su «Más ajustes».
+- **Hoja «Exportar»**: lo que se va a descargar (placas con su contenido y
+  nombre de archivo, piezas sueltas, LEEME y configuración), el modo de
+  reparto, piezas con soportes juntas o aparte, y los botones «Descargar
+  ZIP» y «STL por pieza…».
+- En pantallas estrechas el inspector baja bajo el visor; en un móvil, todo
+  en una columna con el visor arriba.
+
+## Calidad de vida: qué se valoró y qué se hizo
+
+Revisadas en slicers (PrusaSlicer, OrcaSlicer, Bambu Studio, Cura), en el
+Customizer de OpenSCAD, en generadores de cajas (boxes.py, Gridfinity) y en
+las apps de Apple (Ajustes, Keynote, Freeform). Valor para quien diseña una
+caja frente a coste en código y en recursos:
+
+| Función | Dónde se ve | Valor | Coste | Decisión |
+| --- | --- | --- | --- | --- |
+| Buscar un ajuste (todas las pestañas, también avanzados) | Prusa/Orca, Ajustes de Apple | Alto: 105 ajustes en 5 pestañas | Bajo | Hecho (⌘K, ⌘F o «/») |
+| Marca de ajuste cambiado + restablecer cada uno | Prusa/Orca (candado), Cura (punto) | Alto: saber qué se tocó | Bajo | Hecho; las pestañas llevan un punto |
+| Deshacer con nombre | macOS («Deshacer escritura») | Medio | Muy bajo | Hecho (título del botón) |
+| Atajos de teclado y hoja de atajos | Todas | Medio | Bajo | Hecho (`?`) |
+| Vistas estándar (iso, frente, arriba, lado) | Orca/Bambu (0–6), CAD | Medio | Muy bajo | Hecho (menú de la barra del visor; 0 = isométrica) |
+| Ocultar el inspector | macOS (barra lateral) | Medio: ver la caja grande | Muy bajo | Hecho (⌘⌥I) |
+| Arrastrar archivos a la ventana (SVG, configuración) | Slicers | Medio | Bajo | Hecho: SVG → contenido (con «Usar como logo»), JSON → abrir |
+| Mis cajas guardadas en el navegador | Presets de los slicers, Customizer | Medio | Bajo (texto en localStorage, tope 24) | Hecho |
+| Apariencia automática / clara / oscura | macOS | Bajo-medio | Bajo con `light-dark()` | Hecho |
+| Hoja de exportación con vista previa de archivos | Bambu (enviar placa) | Alto: lo que se ve es lo que se baja | Bajo (usa el reparto ya calculado) | Hecho |
+| Flechas con Mayús / Alt en campos numéricos | CAD, Figma | Medio | Muy bajo | Hecho |
+| Cota dibujada sobre el visor | CAD | Medio | Medio (geometría y texto en three.js) | Aplazado: las medidas ya van en la tarjeta |
+| Arrastrar la etiqueta para cambiar el valor | Blender, Figma | Bajo: ya hay deslizador | Medio | Descartado |
+| Recorrido de bienvenida | Apps de consumo | Bajo: la caja por defecto ya sale | Medio | Descartado |
+| Plantillas de inicio (tornillería, herramientas…) | Customizer | Medio | Medio (diseñar y probar cada una) | Aplazado |
 
 ---
 
 ## Lista de comprobación antes de dar por bueno un cambio de interfaz
 
-1. ¿Se entiende sin leer documentación? ¿El texto es de usuario, en frase
-   normal, sin mayúsculas ni jerga?
-2. ¿El ajuste nuevo tiene valor por defecto bueno y `when` si depende de
-   otra opción? ¿`adv` si casi nadie lo toca?
-3. ¿Se ve el efecto al instante en el visor? ¿Se puede deshacer?
-4. ¿Funciona solo con teclado, con foco visible? ¿Tiene nombre accesible?
-5. ¿Se lee bien en claro y en oscuro (contraste AA)? ¿Usa las variables de
-   `:root` y no colores sueltos?
-6. ¿Avisa sin bloquear? ¿Nada de `alert`/`confirm`/`prompt`?
-7. ¿Libera lo que crea? (Abrir y cerrar 20 veces no debe dejar nodos,
-   temporizadores ni memoria.)
-8. ¿El texto nuevo está en `es.js` y `en.js` (o en SCHEMA + `en.js`)?
-   `npm run i18n` en verde.
-9. `node tests/ui-guide.test.mjs` en verde y, tras `npm run build`,
-   `npm run test:ui`.
+1. ¿Se entiende sin documentación? ¿Texto de usuario, en frase normal?
+2. ¿El ajuste nuevo tiene buen valor por defecto, `when` si depende de otra
+   opción y `adv` si casi nadie lo toca? ¿Lo encuentra el buscador?
+3. ¿Se ve el efecto al instante? ¿Se puede deshacer?
+4. ¿Funciona con teclado y con el dedo, con foco visible y nombre accesible?
+5. ¿Se lee en claro y en oscuro (AA)? ¿Solo variables de `:root`?
+6. ¿Avisa sin bloquear? ¿Libera lo que crea (abrir y cerrar 20 veces no deja
+   nodos ni memoria)?
+7. ¿Claves en `es`, `en` y `ru`? `npm run i18n` en verde.
+8. `node tests/ui-guide.test.mjs` y, tras `npm run build`, `npm run test:ui`.
 
 ## Idiomas: hablar como se habla en el hobby
 
@@ -235,14 +216,20 @@ del idioma.
 
 | Variable | Uso |
 | --- | --- |
-| `--bg`, `--surface`, `--stage` | Ventana y paneles · campos y hojas · fondo del visor |
+| `--bg`, `--surface`, `--stage` | Ventana · listas, campos y hojas · fondo del visor |
+| `--sidebar` | Fondo del inspector |
 | `--fill`, `--fill-2` | Relleno de controles · pulsado y pista del deslizador |
 | `--line` | Separadores de 1 px |
-| `--text`, `--text-2` | Texto principal y secundario |
+| `--text`, `--text-2`, `--text-3` | Texto principal, secundario y rótulos de iconos |
 | `--accent`, `--accent-fill`, `--on-accent` | Acento en texto · en rellenos · texto sobre el relleno |
 | `--ok`, `--warn`, `--err` (+ `-bg`) | Estado, siempre con texto |
-| `--material`, `--shadow` | Capas translúcidas sobre el visor |
-| `--r-s`, `--r-m`, `--r-l` | Radios 6 / 10 / 14 |
+| `--material`, `--shadow`, `--shadow-l` | Capas translúcidas y su sombra |
+| `--r-s`, `--r-m`, `--r-l` | Radios 8 / 12 / 18 |
 
-Fuente: Apple, *Human Interface Guidelines* (principios de diseño,
-accesibilidad, color, tipografía, movimiento, alertas y deshacer).
+Cada color se escribe una vez: `light-dark(claro, oscuro)`. La apariencia
+la decide el sistema salvo que el usuario elija otra (`data-theme` en
+`<html>` cambia `color-scheme`).
+
+Fuente: Apple, *Human Interface Guidelines* (principios, barras de
+herramientas, barras laterales e inspectores, accesibilidad, color,
+tipografía, movimiento, alertas y deshacer).

@@ -45,7 +45,7 @@ registro interno del motor) y `logs/sweep-latest.json` (resumen). **Ejecuta
 | `src/bedfit.js`, `src/optimizer.js` | Cama: rotación/diagonal/inclinación; optimizador "imprimir plana". |
 | `src/content.js` | SVG calcado del contenido (unidades reales, recorte máx. de esquina). |
 | `src/packer.js` | Acomodo automático de varios objetos (gravedad sobre rejilla de 1 mm, giros 90/180/270°, huecos para dedos compartibles, prefiere cajas que quepan planas). Pura JS. |
-| `src/main.js`, `viewer.js`, `worker.js` | UI, vista three.js (render bajo demanda), hilo de geometría. Menús «Mostrar» (suelo y grupos de piezas, `partGroup`) y «Configuración» (guardar/abrir JSON `rugged-box-config`, copiar enlace). |
+| `src/main.js`, `viewer.js`, `worker.js` | UI, vista three.js (render bajo demanda, vistas estándar), hilo de geometría. Menús «Mostrar» (suelo y grupos de piezas, `partGroup`), «Más» (guardar/abrir JSON `rugged-box-config`, copiar enlace, mis cajas, apariencia, idioma, atajos) y hoja «Exportar». |
 | `src/help.js` | Ayuda ampliada: esquemas SVG animados (`FIGS`) de 20–30 ajustes; su texto es `help.<clave>` en cada idioma. |
 | `src/style.css`, `docs/GUIA-INTERFAZ.md` | Variables de diseño y componentes; la guía de interfaz (obligatoria, ver abajo). |
 | `src/engine/orgLayout.js`, `organizer.js` | Compartimentos en tapa y base: `contentModes(P)` (qué lleva cada mitad), `orgBase(P, lw, side)` (dimensionado, en `derive`), `orgLayout(D, P, side)` → `D.org` (tapa) / `D.orgB` (base): celdas, ejes, tapas interiores, pozos, imanes. Geometría: `orgCavity(D, O, zB)`, `orgMech(D, O)` (bloques, pilares, cortes) y `orgPanel(D, O, p)`. |
@@ -77,8 +77,8 @@ registro interno del motor) y `logs/sweep-latest.json` (resumen). **Ejecuta
   [{ polys, notches }]` (acomodado por `packer.js`, marco interno). El motor
   no acomoda: solo recorta huecos y huecos para dedos donde le dicen.
   `P.contentPolys` (un objeto) se mantiene por compatibilidad y pruebas.
-- La UI se genera de `SCHEMA` (pestaña `tab`, `adv` = solo con «Ajustes
-  avanzados», `hint` = ayuda de una línea sin punto final, `when: (P) =>
+- La UI se genera de `SCHEMA` (pestaña `tab`, `adv` = tras «Más
+  ajustes» de su sección, `hint` = ayuda de una línea sin punto final, `when: (P) =>
   bool` en un ajuste o en un grupo = solo se muestra cuando aplica). No
   añadas controles a mano en `main.js`. `SCHEMA` lleva funciones: no viaja
   a los hilos (solo `P`).
@@ -320,48 +320,36 @@ registro interno del motor) y `logs/sweep-latest.json` (resumen). **Ejecuta
 - Evita importaciones circulares (p. ej. `pattern.js` ↔ `engine.js`): las
   utilidades compartidas van en `seal.js` o `geo.js`.
 
-## Guía de interfaz (obligatoria): los diez mandamientos
+## Guía de interfaz
 
-Texto completo, variables y lista de comprobación en
-`docs/GUIA-INTERFAZ.md` (estilo de las *Human Interface Guidelines* de
-Apple). Todo cambio de `index.html`, `style.css`, `main.js`, `viewer.js` o
-de los textos del `SCHEMA` debe cumplirlos:
+`docs/GUIA-INTERFAZ.md` (filosofía de las *Human Interface Guidelines* de
+Apple). Fija seis **reglas firmes** y deja libre el resto del diseño, siempre
+que sea coherente y quede escrito en la guía:
 
-1. **La caja es la protagonista**: el visor manda; paneles neutros; lo que
-   flota sobre el visor es translúcido.
-2. **Claro antes que denso**: tipografía del sistema, 13 px (mín. 12),
-   frase normal, jerarquía por tamaño y peso; nunca MAYÚSCULAS ni
-   monoespaciada (salvo el registro); palabras del usuario, no del motor.
-3. **Un solo acento** (naranja: lo interactivo y la acción principal);
-   verde/ámbar/rojo solo para estado y siempre con texto; contraste AA;
-   colores solo como variables de `:root`.
-4. **Solo lo que aplica**: buen valor por defecto, `when` para lo que
-   depende de otra opción (se oculta, no se pone en gris), `adv` para lo
-   avanzado.
-5. **Se toca y se ve**: sin botón «Aplicar»; deslizador + campo son el
-   mismo valor; la interfaz nunca se bloquea.
-6. **El usuario manda**: deshacer/rehacer siempre (`remember()` ANTES de
-   cambiar `state.P`); lo reversible no pregunta (se hace + «Deshacer» en
-   la notificación); lo irreversible se confirma con `sheet()` y el verbo
-   en el botón. **Prohibido `alert`/`confirm`/`prompt`**.
-7. **Lo de siempre, donde siempre**: interruptor = sí/no, menú = una entre
-   varias, deslizador + campo = número, botón con verbo («…» si pide algo
-   más); mismo nombre para lo mismo en panel, avisos, LEEME y archivos.
-8. **Informar sin interrumpir**: `toast()` para lo puntual, avisos junto al
-   resultado, mensajes que dicen qué pasa y qué hacer; lo que hay que
-   comprar o cortar, con cantidades, en el resumen y el LEEME.
-9. **Para todo el mundo**: teclado completo con foco visible, nombre
-   accesible en cada control, 44 px con el dedo, claro/oscuro, movimiento
-   reducido, sin desplazamiento horizontal en 390 px.
-10. **Oficio y rendimiento**: rejilla de 4 px, radios 6/10/14, animaciones
-    de 150–250 ms que expliquen un cambio; render bajo demanda; **todo lo
-    que se crea se libera** (diálogos al cerrarse, temporizadores, URLs,
-    geometrías; historial con tope).
+1. **Offline y privada**: nada se sube; un solo archivo.
+2. **Nada se pierde**: un rediseño mueve funciones, no las quita.
+3. **Deshacer siempre** (`remember()` ANTES de cambiar `state.P`); lo
+   reversible no pregunta (se hace + «Deshacer»); lo irreversible con
+   `sheet()`. **Prohibido `alert`/`confirm`/`prompt`**.
+4. **Accesible**: teclado y foco visible, nombre accesible, 44 px con el
+   dedo, claro/oscuro, movimiento reducido, contraste AA, sin
+   desplazamiento horizontal en 390 px.
+5. **Ligera**: render bajo demanda, geometría en hilos y **todo lo que se
+   crea se libera** (diálogos, menús, temporizadores, URLs, geometrías;
+   historial con tope).
+6. **Tres idiomas**: textos con `t()` en `es`, `en` y `ru`.
+
+Estructura actual: barra de ventana unificada (vistas, deshacer, buscar,
+menú «Más», «Exportar…»), visor con tarjeta de resultado (`#info`) y barra
+de vista flotantes, inspector a la derecha (`#params`: buscador, pestañas
+de icono, secciones con «Más ajustes» propio, marca de cambiado y
+restablecer por ajuste) y hoja de exportación. Colores solo como variables
+de `:root` con `light-dark()`.
 
 Cifras en los textos: `fmtN`/`mm()`/`dims()` de `src/i18n/index.js`
 (separador decimal del idioma y espacio duro antes de la unidad).
 `tests/ui-guide.test.mjs` y `tests/ui.e2e.mjs` (asidero `window.__rugged`)
-comprueban estos puntos; un ajuste nuevo debe pasar ambos.
+comprueban las reglas firmes; un ajuste nuevo debe pasar ambos.
 
 ## Idiomas (i18n)
 
@@ -377,7 +365,7 @@ comprueban estos puntos; un ajuste nuevo debe pasar ambos.
 - **La interfaz** usa `t('clave', {datos})`; textos fijos de `index.html`
   con `data-i18n`, `data-i18n-title`, `data-i18n-aria`. Nada de frases
   escritas a mano en `main.js` (lo comprueba `ui-guide`).
-- **Texto nuevo = clave en `es.js` y `en.js`** (ajuste nuevo: solo su
+- **Texto nuevo = clave en `es.js`, `en.js` y `ru.js`** (ajuste nuevo: solo su
   traducción `s.<grupo>.<k>` en `en.js`; cada grupo de SCHEMA tiene `id`).
   Valores: texto con huecos `{x}` o función `(p, h) => …` para plurales y
   frases opcionales (`h.pl`, `h.list`, `h.mm`, `h.dims`, `h.tm`).
@@ -430,7 +418,7 @@ comprueban estos puntos; un ajuste nuevo debe pasar ambos.
    bajo el imán; caras a 0.4 mm; reparto simétrico; sin resaltes de clic.
 16. Junta de cordón: sin pieza de junta, compresión 10–40 %, llenado
    ≤ 95 %, longitud a cortar coherente con el perímetro.
-17. Interfaz (`ui-guide.test.mjs`, `ui.e2e.mjs`): los diez mandamientos
+17. Interfaz (`ui-guide.test.mjs`, `ui.e2e.mjs`): las reglas firmes
    medibles, y ni el visor, ni el documento, ni la memoria de JS crecen
    tras 24 cambios completos.
 

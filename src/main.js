@@ -22,6 +22,7 @@ import { t, tm, isMsg, has, lang, langs, setLang, detectLang, onLang, fmtN, mm, 
 /* ------------------------------------------------------------------ */
 /*  Estado                                                            */
 /* ------------------------------------------------------------------ */
+const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || '');
 const STORE = 'ruggedbox.params.v1';
 const STORE_SVG = 'ruggedbox.svg.v1';
 const STORE_OBJ = 'ruggedbox.content.v1';      // v4: un solo objeto (se migra)
@@ -49,9 +50,10 @@ function loadParams() {
 
 // Preferencias de la interfaz: pestaña, ajustes avanzados, grupos abiertos,
 // suelo visible y piezas ocultas en el visor.
-const UI0 = { tab: 'caja', expert: false, open: {}, grid: true, hidden: [] };
+const UI0 = { tab: 'caja', expert: false, open: {}, more: {}, grid: true, hidden: [], theme: 'auto', inspector: true, cardMin: false };
 const ui = (() => { try { return { ...UI0, ...JSON.parse(safeGet(STORE_UI) || '{}') }; } catch { return { ...UI0 }; } })();
 if (!Array.isArray(ui.hidden)) ui.hidden = [];
+if (!ui.more || typeof ui.more !== 'object') ui.more = {};
 const saveUi = () => safeSet(STORE_UI, JSON.stringify(ui));
 
 const state = {
@@ -98,9 +100,25 @@ const partHex = (id) => colorOf(state.P.partColors, id);
 const colorMap = () => Object.fromEntries(Object.keys(BASE_COLORS).map((g) => [g, colorOf(state.P.partColors, g)]));
 viewer.setColors(colorMap());
 viewer.hidden = new Set(ui.hidden);
+// La tarjeta de resultado flota sobre el visor (en pantallas anchas): el
+// centro de la vista se corre para que la caja no quede debajo.
+{
+  const card = document.getElementById('info');
+  const inset = () => viewer.setInset(getComputedStyle(card).position === 'absolute' && card.children.length && !card.classList.contains('min') ? card.offsetWidth + 12 : 0);
+  new ResizeObserver(inset).observe(card);
+  new MutationObserver(inset).observe(card, { attributes: true, attributeFilter: ['class'] });
+}
+// Apariencia: la del sistema salvo que el usuario elija clara u oscura
+// (`data-theme` cambia `color-scheme`; los colores van con light-dark()).
 const mq = matchMedia('(prefers-color-scheme: dark)');
-viewer.setTheme(mq.matches);
-mq.addEventListener?.('change', (e) => viewer.setTheme(e.matches));
+const THEMES = ['auto', 'light', 'dark'];
+function applyTheme() {
+  const th = THEMES.includes(ui.theme) ? ui.theme : 'auto';
+  if (th === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = th;
+  viewer.setTheme(th === 'dark' || (th === 'auto' && mq.matches));
+}
+applyTheme();
+mq.addEventListener?.('change', applyTheme);
 
 /* ------------------------------------------------------------------ */
 /*  Utilidades DOM                                                    */
@@ -192,7 +210,8 @@ function remember(key = null) {
   const now = performance.now();
   if (key && key === hist.key && now - hist.t < 1200) { hist.t = now; return; }
   const s = snapshot();
-  if (hist.undo[hist.undo.length - 1] !== s) hist.undo.push(s);
+  // Cada paso guarda qué ajuste cambió: «Deshacer Largo».
+  if (hist.undo[hist.undo.length - 1]?.s !== s) hist.undo.push({ s, k: key });
   if (hist.undo.length > HIST_MAX) hist.undo.shift();
   hist.redo.length = 0;
   hist.key = key; hist.t = now;
@@ -213,17 +232,29 @@ function restore(s) {
 }
 function undo() {
   if (!hist.undo.length) return;
-  hist.redo.push(snapshot());
-  restore(hist.undo.pop());
+  const e = hist.undo.pop();
+  hist.redo.push({ s: snapshot(), k: e.k });
+  restore(e.s);
 }
 function redo() {
   if (!hist.redo.length) return;
-  hist.undo.push(snapshot());
-  restore(hist.redo.pop());
+  const e = hist.redo.pop();
+  hist.undo.push({ s: snapshot(), k: e.k });
+  restore(e.s);
+}
+/** Nombre visible de un ajuste del esquema (para «Deshacer Largo»). */
+function keyLabel(k) {
+  for (const g of SCHEMA) for (const it of g.items) if (it.k === k) return itemText(g, it);
+  return null;
 }
 function updateHist() {
-  $('#btnUndo').disabled = !hist.undo.length;
-  $('#btnRedo').disabled = !hist.redo.length;
+  const u = $('#btnUndo'), r = $('#btnRedo');
+  u.disabled = !hist.undo.length;
+  r.disabled = !hist.redo.length;
+  const name = (e) => (e?.k ? keyLabel(e.k) : null);
+  const nu = name(hist.undo[hist.undo.length - 1]), nr = name(hist.redo[hist.redo.length - 1]);
+  u.title = nu ? t('ui.undoNamed', { name: nu }) : t(IS_MAC ? 'ui.undoKeyMac' : 'ui.undoKey');
+  r.title = nr ? t('ui.redoNamed', { name: nr }) : t(IS_MAC ? 'ui.redoKeyMac' : 'ui.redoKey');
 }
 
 /* ------------------------------------------------------------------ */
@@ -240,49 +271,138 @@ document.addEventListener('input', (e) => { if (e.target.type === 'range') paint
 
 /** ¿Se muestra este ajuste (o grupo) con los parámetros actuales? */
 const applies = (x) => !x.when || x.when(state.P);
-const visibleItems = (g) => g.items.filter((it) => applies(it) && (ui.expert || !it.adv));
+/** Avanzados: a la vista con «Más ajustes» de su sección (o con todos abiertos). */
+const advOpen = (g) => ui.expert || ui.more[g.id] === true;
+const visibleItems = (g) => g.items.filter((it) => applies(it) && (advOpen(g) || !it.adv));
 /** Huella de lo visible en la pestaña actual: si cambia, se repinta el panel. */
-const visSig = () => SCHEMA.filter((g) => g.tab === ui.tab && applies(g)).map((g) => g.group + ':' + g.items.filter(applies).map((it) => it.k).join(',')).join('|');
+const visSig = () => (query ? 'q' : '') + SCHEMA.filter((g) => (query || g.tab === ui.tab) && applies(g)).map((g) => g.group + ':' + g.items.filter(applies).map((it) => it.k).join(',')).join('|');
+
+/* Iconos de las pestañas del inspector (trazo de 1,6 como los de la barra). */
+const TAB_ICONS = {
+  caja: '<path d="M3 7.5 10 4l7 3.5v6L10 17l-7-3.5z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M3 7.5 10 11l7-3.5M10 11v6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>',
+  contenido: '<rect x="2.5" y="3.5" width="15" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="5" y="6" width="4.5" height="8" rx="1" fill="currentColor" opacity=".5"/><circle cx="13.3" cy="8.2" r="2.1" fill="currentColor" opacity=".5"/>',
+  tapa: '<rect x="2.5" y="9" width="15" height="7.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M2.5 6.5h15" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M8 3.5h4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>',
+  mecanica: '<circle cx="10" cy="10" r="2.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 2.5v2.6M10 14.9v2.6M2.5 10h2.6M14.9 10h2.6M4.7 4.7l1.8 1.8M13.5 13.5l1.8 1.8M4.7 15.3l1.8-1.8M13.5 6.5l1.8-1.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>',
+  impresion: '<path d="M5.5 7.5V3h9v4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><rect x="2.5" y="7.5" width="15" height="7" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M6 12.5h8V17H6z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>',
+};
+const svgIcon = (inner, cls = 'ico') => { const s = el('span', { class: cls, 'aria-hidden': 'true' }); s.innerHTML = `<svg viewBox="0 0 20 20">${inner}</svg>`; return s; };
+
+/** ¿Este ajuste está cambiado respecto al valor inicial? (la calibración es del perfil). */
+const isChanged = (k) => !CAL_KEYS.includes(k) && k in DEFAULTS && state.P[k] !== DEFAULTS[k];
+/** Pestañas con algún ajuste cambiado (punto en la pestaña). */
+const changedTabs = () => new Set(SCHEMA.filter((g) => g.items.some((it) => isChanged(it.k))).map((g) => g.tab));
+
+/** Búsqueda de ajustes: sin acentos ni mayúsculas, en el idioma actual y en español. */
+let query = '';
+const fold1 = (x) => String(x ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+function matches(g, it, q) {
+  const hay = [itemText(g, it), itemText(g, it, 'hint'), it.label, it.hint, groupText(g), g.group,
+    ...(it.options || []).flatMap(([v, txt]) => [txt, optionText(g, it, v, txt)])];
+  return q.split(/\s+/).filter(Boolean).every((w) => hay.some((h) => fold1(h).includes(w)));
+}
+
+/** Cabecera fija del inspector: buscador + pestañas (se crea una vez). */
+function inspectorHead(root) {
+  let head = $('.insp-head', root);
+  if (head) return head;
+  helpLayer = root.appendChild(el('div', { class: 'help-layer' }));
+  const search = el('input', { type: 'search', id: 'search', class: 'search', autocomplete: 'off', spellcheck: 'false' });
+  search.addEventListener('input', () => { query = fold1(search.value.trim()); buildParams(); });
+  search.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && search.value) { search.value = ''; query = ''; buildParams(); e.stopPropagation(); }
+    if (e.key === 'Enter') $('#params .insp-body input:not([type=search]), #params .insp-body select')?.focus();
+  });
+  head = el('div', { class: 'insp-head' },
+    el('label', { class: 'searchbox' }, svgIcon('<circle cx="8.5" cy="8.5" r="5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="m12.3 12.3 4.2 4.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>'), search),
+    el('div', { class: 'tabs', role: 'tablist' }));
+  root.append(head, el('div', { class: 'insp-body' }));
+  return head;
+}
 
 function buildParams() {
   const root = $('#params');
-  const scroll = root.scrollTop;
+  const head = inspectorHead(root);
+  const body = $('.insp-body', root);
+  const scroll = body.scrollTop;
   for (const k of Object.keys(controls)) delete controls[k];
-  root.innerHTML = '';
-  // Capa de las fichas de ayuda (popover): fuera de las etiquetas, para que un
-  // clic dentro de la ficha no active el interruptor del ajuste.
-  helpLayer = root.appendChild(el('div', { class: 'help-layer' }));
-  // Pestañas (el flujo de trabajo, de izquierda a derecha) como control
-  // segmentado + interruptor de ajustes avanzados.
-  const bar = el('div', { class: 'seg', role: 'tablist', 'aria-label': t('ui.sections') }, TABS.map((tb) => { const id = tb[0]; return (
-    el('button', { class: ui.tab === id ? 'on' : '', role: 'tab', title: tabText(tb, 'sub'), 'aria-selected': String(ui.tab === id), 'data-tab': id,
-      onclick: () => { ui.tab = id; saveUi(); buildParams(); $(`#params [data-tab="${id}"]`)?.focus(); } }, tabText(tb))); }));
-  const expert = el('label', { class: 'expert' }, t('ui.advanced'),
-    el('input', { type: 'checkbox', class: 'switch', role: 'switch', ...(ui.expert ? { checked: '' } : {}), onchange: (e) => { ui.expert = e.target.checked; saveUi(); buildParams(); $('#params .expert input')?.focus(); } }));
-  const subtitle = tabText(TABS.find(([id]) => id === ui.tab) || TABS[0], 'sub');
-  root.append(el('div', { class: 'tabhead' }, bar, el('div', { class: 'tabsub' }, el('span', {}, subtitle), expert)));
+  helpLayer.replaceChildren();
+  body.replaceChildren();
+  const search = $('#search', head);
+  search.placeholder = t('ui.search');
+  search.setAttribute('aria-label', t('ui.searchTitle'));
+  // Pestañas (el flujo de trabajo, de izquierda a derecha): icono + nombre y
+  // un punto si dentro hay ajustes cambiados.
+  const dirty = changedTabs();
+  const tabs = $('.tabs', head);
+  tabs.setAttribute('aria-label', t('ui.sections'));
+  tabs.replaceChildren(...TABS.map((tb) => {
+    const id = tb[0], on = !query && ui.tab === id;
+    return el('button', { class: on ? 'on' : '', role: 'tab', title: tabText(tb, 'sub'), 'aria-selected': String(on), 'data-tab': id,
+      onclick: () => { ui.tab = id; saveUi(); if (query) { query = ''; search.value = ''; } buildParams(); $(`#params [data-tab="${id}"]`)?.focus(); } },
+    svgIcon(TAB_ICONS[id]), el('span', { class: 'tlbl' }, tabText(tb)), dirty.has(id) ? el('span', { class: 'tdot', title: t('ui.tabChanged') }) : null);
+  }));
 
-  for (const g of SCHEMA.filter((x) => x.tab === ui.tab && applies(x))) {
-    const body = el('div', { class: 'group-body' });
-    if (g.content) body.append(contentControl());
-    if (g.svg) body.append(svgControl());
-    if (g.gridfinity) body.append(gridfinitySnap());
-    if (g.calib) body.append(calibControl());
-    const items = visibleItems(g);
-    for (const it of items) body.append(control(g, it));
-    // Ajustes avanzados que aplican ahora pero están ocultos: se dice cuántos.
-    const hidden = g.items.filter((it) => applies(it) && it.adv).length - items.filter((it) => it.adv).length;
-    if (hidden) body.append(el('button', { class: 'linkbtn', onclick: () => { ui.expert = true; saveUi(); buildParams(); } },
-      t('ui.showAdvanced', { n: hidden })));
-    if (!body.children.length) continue;
-    const key = g.id;
-    const open = ui.open[key] !== false;
-    const det = el('details', { class: 'group', ...(open ? { open: '' } : {}) }, el('summary', {}, groupText(g)), body);
-    det.addEventListener('toggle', () => { ui.open[key] = det.open; saveUi(); });
-    root.append(det);
+  if (query) {
+    // Resultados de todas las pestañas, avanzados incluidos (solo lo que aplica).
+    let n = 0;
+    for (const g of SCHEMA.filter(applies)) {
+      const items = g.items.filter((it) => applies(it) && matches(g, it, query));
+      const whole = fold1(groupText(g)).includes(query) || fold1(g.group).includes(query);
+      if (!items.length && !whole) continue;
+      const card = el('div', { class: 'group-body' });
+      if (whole) appendSpecial(card, g);
+      for (const it of items) card.append(control(g, it));
+      if (!card.children.length) continue;
+      n += items.length || 1;
+      const tb = TABS.find(([id]) => id === g.tab);
+      body.append(el('section', { class: 'group found' }, el('h2', { class: 'ghead' }, groupText(g), el('span', { class: 'gtab' }, tabText(tb))), card));
+    }
+    // Lo que coincide pero no aplica con lo elegido ahora: se dice dónde aparecería.
+    const off = [...new Set(SCHEMA.filter((g) => g.items.some((it) => matches(g, it, query) && !(applies(g) && applies(it)))).map(groupText))];
+    if (off.length) body.append(el('div', { class: 'empty' }, el('b', {}, t('ui.searchOff', { n: off.length })), t('ui.searchOffWhere', { list: off.join(', ') })));
+    if (!n && !off.length) body.append(el('div', { class: 'empty' }, el('b', {}, t('ui.noResults', { q: search.value.trim() })), t('ui.noResultsHint')));
+  } else {
+    body.append(el('p', { class: 'tabsub' }, tabText(TABS.find(([id]) => id === ui.tab) || TABS[0], 'sub')));
+    for (const g of SCHEMA.filter((x) => x.tab === ui.tab && applies(x))) {
+      const card = el('div', { class: 'group-body' });
+      appendSpecial(card, g);
+      const items = visibleItems(g);
+      for (const it of items) card.append(control(g, it));
+      // «Más ajustes» de esta sección: dice cuántos hay y se recuerda abierto.
+      const adv = g.items.filter((it) => applies(it) && it.adv).length;
+      if (adv && !ui.expert) {
+        const open = ui.more[g.id] === true;
+        card.append(el('button', { class: 'morebtn', 'aria-expanded': String(open), onclick: () => {
+          ui.more[g.id] = !open; saveUi(); buildParams(); $(`#params [data-more="${g.id}"]`)?.focus();
+        }, 'data-more': g.id }, open ? t('ui.lessSettings') : t('ui.moreSettings', { n: adv })));
+      }
+      if (!card.children.length) continue;
+      const key = g.id;
+      const open = ui.open[key] !== false;
+      const det = el('details', { class: 'group', ...(open ? { open: '' } : {}) }, el('summary', {}, groupText(g)), card);
+      det.addEventListener('toggle', () => { ui.open[key] = det.open; saveUi(); });
+      body.append(det);
+    }
   }
-  root.scrollTop = scroll;
+  body.scrollTop = scroll;
   lastVis = visSig();
+}
+/** Controles propios de algunas secciones (objetos, logo, Gridfinity, calibración). */
+function appendSpecial(card, g) {
+  if (g.content) card.append(contentControl());
+  if (g.svg) card.append(svgControl());
+  if (g.gridfinity) card.append(gridfinitySnap());
+  if (g.calib) card.append(calibControl());
+}
+/** Marca de «cambiado» de cada ajuste a la vista y punto de las pestañas (sin repintar). */
+function refreshChanged() {
+  for (const [k, c] of Object.entries(controls)) c.row?.classList.toggle('changed', isChanged(k));
+  const dirty = changedTabs();
+  for (const b of document.querySelectorAll('#params .tabs [data-tab]')) {
+    const has = dirty.has(b.dataset.tab), dot = $('.tdot', b);
+    if (has && !dot) b.append(el('span', { class: 'tdot', title: t('ui.tabChanged') }));
+    else if (!has && dot) dot.remove();
+  }
 }
 let lastVis = '';
 let helpLayer = null;
@@ -313,6 +433,17 @@ function control(g, it) {
   const label = itemText(g, it), hintTxt = itemText(g, it, 'hint');
   const hint = hintTxt ? el('div', { class: 'hint' }, hintTxt) : null;
   const help = helpButton(it, label);
+  // Restablecer este ajuste (solo se ve si está cambiado): como el candado de los slicers.
+  const reset = CAL_KEYS.includes(it.k) ? null : el('button', { type: 'button', class: 'reset', title: t('ui.resetOne', { name: label }), 'aria-label': t('ui.resetOne', { name: label }),
+    onclick: (e) => {
+      e.preventDefault();
+      const d = DEFAULTS[it.k];
+      controls[it.k]?.set(d);
+      setParam(it.k, d);
+      controls[it.k]?.el?.focus({ preventScroll: true });
+    } });
+  if (reset) reset.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4.5 8.5a6 6 0 1 1 1.3 5.6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M4 4.5v4h4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const mark = (row) => { row.dataset.k = it.k; row.classList.toggle('changed', isChanged(it.k)); controls[it.k].row = row; return row; };
   if (it.type === 'range') {
     const range = el('input', { type: 'range', min: it.min, max: it.max, step: it.step, value: v, 'aria-label': label });
     const num = el('input', { type: 'number', min: it.min, max: it.max, step: it.step, value: v, inputmode: 'decimal', 'aria-label': `${label}${it.unit ? ` (${unitText(it.unit)})` : ''}` });
@@ -335,21 +466,30 @@ function control(g, it) {
       if (state.P[it.k] !== x) setParam(it.k, x);
     });
     num.addEventListener('change', () => sync(num.value, num));
+    // Flechas: un paso; con Mayús × 10 y con Alt ÷ 10 (como en los programas de CAD).
+    num.addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+      e.preventDefault();
+      const st = Number(it.step) * (e.shiftKey ? 10 : e.altKey ? 0.1 : 1) * (e.key === 'ArrowUp' ? 1 : -1);
+      const dec = Math.max(0, -Math.floor(Math.log10(Math.abs(st) || 1) - 1e-9));
+      sync(Math.min(it.max, Math.max(it.min, Number((Number(num.value) + st).toFixed(Math.min(4, dec))))), null);
+    });
     controls[it.k] = { el: range, set: (x) => { range.value = x; num.value = x; paintRange(range); } };
-    return el('div', { class: 'field' },
-      el('div', { class: 'lbl' }, label, help, it.cal ? calTag(it.k) : null),
-      el('span', { class: 'num' }, num, it.unit ? el('span', { class: 'unit', 'aria-hidden': 'true' }, unitText(it.unit)) : null), range, hint);
+    return mark(el('div', { class: 'field' },
+      el('div', { class: 'lbl' }, label, help, it.cal ? calTag(it.k) : null, reset),
+      el('span', { class: 'num' }, num, it.unit ? el('span', { class: 'unit', 'aria-hidden': 'true' }, unitText(it.unit)) : null), range, hint));
   }
   if (it.type === 'select') {
     const sel = el('select', { 'aria-label': label }, it.options.map(([val, txt]) => el('option', { value: val, ...(String(val) === String(v) ? { selected: '' } : {}) }, optionText(g, it, val, txt))));
     sel.addEventListener('change', () => setParam(it.k, sel.value));
     controls[it.k] = { el: sel, set: (x) => { sel.value = x; } };
-    return el('div', { class: 'field sel' }, el('div', { class: 'lbl' }, label, help), sel, hint);
+    return mark(el('div', { class: 'field sel' }, el('div', { class: 'lbl' }, label, help, reset), sel, hint));
   }
-  const cb = el('input', { type: 'checkbox', class: 'switch', role: 'switch', ...(v ? { checked: '' } : {}) });
+  const cb = el('input', { type: 'checkbox', class: 'switch', role: 'switch', 'aria-label': label, ...(v ? { checked: '' } : {}) });
   cb.addEventListener('change', () => setParam(it.k, cb.checked));
   controls[it.k] = { el: cb, set: (x) => { cb.checked = !!x; } };
-  return el('label', { class: 'field tog' }, el('span', { class: 'lbl' }, label, help), cb, hint);
+  // La fila entera activa el interruptor (etiqueta), salvo el «?» y «Restablecer».
+  return mark(el('label', { class: 'field tog' }, el('span', { class: 'lbl' }, label, help, reset), cb, hint));
 }
 
 /* ------------------------------------------------------------------ */
@@ -359,27 +499,7 @@ function contentControl() {
   const file = el('input', { type: 'file', accept: '.svg,image/svg+xml', multiple: '', hidden: '' });
   const add = el('button', { class: 'sm' }, t('content.add'));
   add.addEventListener('click', () => file.click());
-  file.addEventListener('change', async () => {
-    const errs = [];
-    for (const f of file.files) {
-      try {
-        const text = await f.text();
-        state.objects.push({ name: f.name.replace(/\.svg$/i, ''), text, qty: 1, raw: parseContentSVG(text) });
-      } catch (e) { errs.push(`${f.name}: ${errText(e)}`); }
-    }
-    file.value = '';
-    if (errs.length) toast(t('content.readError', { n: errs.length, list: errs.join('\n') }), { kind: 'err', ms: 9000 });
-    // Con objetos, lo natural es un inserto con sus huecos: en la base si
-    // está libre; si no, en la tapa.
-    const cm = contentModes(state.P);
-    if (state.objects.length && cm.base !== 'pockets' && cm.lid !== 'pockets') {
-      const k = cm.base === 'off' ? 'insertMode' : cm.lid === 'off' ? 'lidMode' : null;
-      if (k) { remember(); state.P[k] = 'pockets'; }
-    }
-    saveObjects();
-    buildParams();
-    contentChanged();
-  });
+  file.addEventListener('change', async () => { const fs = [...file.files]; file.value = ''; await addObjects(fs); });
 
   const list = el('div', { class: 'objlist' });
   if (!state.objects.length) {
@@ -491,6 +611,39 @@ function gridfinitySnap() {
   return b;
 }
 
+/** Añade calcos SVG como objetos del contenido (botón o arrastrar a la ventana). */
+async function addObjects(files) {
+  const errs = [];
+  for (const f of files) {
+    try {
+      const text = await f.text();
+      state.objects.push({ name: f.name.replace(/\.svg$/i, ''), text, qty: 1, raw: parseContentSVG(text) });
+    } catch (e) { errs.push(`${f.name}: ${errText(e)}`); }
+  }
+  if (errs.length) toast(t('content.readError', { n: errs.length, list: errs.join('\n') }), { kind: 'err', ms: 9000 });
+  // Con objetos, lo natural es un inserto con sus huecos: en la base si
+  // está libre; si no, en la tapa.
+  const cm = contentModes(state.P);
+  if (state.objects.length && cm.base !== 'pockets' && cm.lid !== 'pockets') {
+    const k = cm.base === 'off' ? 'insertMode' : cm.lid === 'off' ? 'lidMode' : null;
+    if (k) { remember(); state.P[k] = 'pockets'; }
+  }
+  saveObjects();
+  buildParams();
+  contentChanged();
+}
+
+/** Logo de la tapa desde un archivo SVG. */
+async function setLogo(f) {
+  const text = await f.text();
+  try {
+    state.svgRaw = parseSVG(text); state.svgText = text; state.svgName = f.name;
+    safeSet(STORE_SVG, JSON.stringify({ name: f.name, text }));
+    schedule();
+    return true;
+  } catch (e) { toast(t('logo.readError', { name: f.name, error: errText(e) }), { kind: 'err' }); return false; }
+}
+
 function svgControl() {
   const file = el('input', { type: 'file', accept: '.svg,image/svg+xml', hidden: '' });
   const thumb = el('div', { class: 'thumb' });
@@ -509,14 +662,8 @@ function svgControl() {
   pick.addEventListener('click', () => file.click());
   file.addEventListener('change', async () => {
     const f = file.files[0];
-    if (!f) return;
-    const text = await f.text();
-    try {
-      state.svgRaw = parseSVG(text); state.svgText = text; state.svgName = f.name;
-      safeSet(STORE_SVG, JSON.stringify({ name: f.name, text }));
-      refresh(); schedule();
-    } catch (e) { toast(t('logo.readError', { name: f.name, error: errText(e) }), { kind: 'err' }); }
     file.value = '';
+    if (f && await setLogo(f)) refresh();
   });
   clear.addEventListener('click', () => {
     const old = { raw: state.svgRaw, text: state.svgText, name: state.svgName };
@@ -565,6 +712,7 @@ function setParam(k, v) {
     controls[k]?.el?.focus({ preventScroll: true });
   }
   if (k === 'partColors') recolor(); else if (LAYOUT_KEYS.has(k)) relayout(); else schedule();
+  refreshChanged();
   persistSoon();
 }
 
@@ -928,8 +1076,14 @@ function renderInfo() {
   };
   const coverText = (O) => t(`info.cover.${O.cover}`, { n: O.panels.length });
   const covers = [[t('sideShort.base'), D.orgB], [t('sideShort.lid'), D.org]].filter(([, O]) => O && O.has);
+  // Medidas exteriores en la barra de la ventana (el título de la caja).
+  $('#boxDims').textContent = dims(D.outerL, D.outerW, D.outerH);
+  info.classList.toggle('min', !!ui.cardMin);
+  const minBtn = el('button', { class: 'icon cardmin', 'aria-expanded': String(!ui.cardMin), title: t(ui.cardMin ? 'info.expand' : 'info.collapse'), 'aria-label': t(ui.cardMin ? 'info.expand' : 'info.collapse'),
+    onclick: () => { ui.cardMin = !ui.cardMin; saveUi(); renderInfo(); $('#info .cardmin')?.focus(); } });
+  minBtn.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 8 5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   info.append(el('section', {},
-    el('div', { class: 'headline' }, dims(I.L, I.W)),
+    el('div', { class: 'cardhead' }, el('div', { class: 'headline' }, dims(I.L, I.W)), minBtn),
     el('div', { class: 'small' }, t('info.usable', { base: mm(I.baseDepth), lid: mm(I.lidDepth) })),
     el('div', { class: 'chips' },
       el('span', { class: 'chip ' + printChip[0] }, printChip[1]),
@@ -999,13 +1153,17 @@ function renderInfo() {
   }
   if (notes.children.length) info.append(notes);
 
+  /* --- Detalles: contenido, espacio útil, cama, mecánica, piezas y registro --- */
+  const more = el('div', { class: 'more-body' });
+  info.append(fold('more', t('info.details'), more));
+
   /* --- Contenido --- */
   if (state.objects.length) {
     const k = state.packed;
     const n = state.objects.reduce((s, x) => s + x.qty, 0);
     const where = ['base', 'lid'].filter((s) => D.content[s] === 'pockets').map((s) => t(`side.${s}`));
     const nNotch = (D.insert?.notches.length ?? 0) + (D.insertLid?.notches.length ?? 0);
-    info.append(el('section', {}, el('h3', {}, t('info.content')),
+    more.append(el('section', {}, el('h3', {}, t('info.content')),
       kv([
         [t('info.objects'), t('info.objectsVal', { n, types: state.objects.length })],
         [t('info.packing'), k ? dims(Math.round(k.w), Math.round(k.h)) : t('info.noFit'), !!k],
@@ -1021,7 +1179,7 @@ function renderInfo() {
     try { await navigator.clipboard.writeText(JSON.stringify(I, null, 2)); toast(t('info.copied')); }
     catch { toast(t('info.copyFailed'), { kind: 'err' }); }
   });
-  info.append(fold('inner', t('info.innerTitle'),
+  more.append(fold('inner', t('info.innerTitle'),
     kv([
       [t('info.lxw'), dims(I.L, I.W), true],
       [t('info.cornerR'), mm(I.inner_corner_radius), true],
@@ -1035,7 +1193,7 @@ function renderInfo() {
     el('div', { class: 'right' }, copy)));
 
   const B = bed();
-  info.append(fold('bed', t('info.bedTitle', { size: dims(B.x, B.y) }),
+  more.append(fold('bed', t('info.bedTitle', { size: dims(B.x, B.y) }),
     kv(parts.map((p) => [`${pname(p)}${p.instances.length > 1 ? ' ×' + p.instances.length : ''}`, orientShort(p) +
       ((state.layout.fits[p.key].aids || []).length ? t('info.withAids') : '')])),
     ...tilted.map((p) => el('p', { class: 'small' }, t('info.tiltDetail', {
@@ -1049,7 +1207,7 @@ function renderInfo() {
     }))));
 
   const fl = D.filament || {};
-  info.append(fold('mech', t('info.mechTitle'),
+  more.append(fold('mech', t('info.mechTitle'),
     kv([
       [t('info.size'), has(`info.size.${D.cls}`, 'es') ? t(`info.size.${D.cls}`) : D.cls],
       [t('info.hinges'), t('info.hingesVal', { n: D.hinge.n, k: D.hinge.nk, len: mm(D.hinge.len) })],
@@ -1064,11 +1222,11 @@ function renderInfo() {
     ])));
 
   const hl = D.hullLine || [];
-  info.append(fold('hull', t('info.hullTitle'),
+  more.append(fold('hull', t('info.hullTitle'),
     hl.length ? kv(hl.map((h) => [t('info.hullAt', { part: t(`part.${h.part}`), z: mm(h.z) }), t('info.hullVal', { drop: h.drop, how: t(`info.hull.${h.masked}`) }), h.masked !== 'no'])) : el('p', { class: 'small' }, t('info.hullNone')),
     el('p', { class: 'small', style: 'margin-top:8px' }, (D.snapped.length ? t('info.snapped', { list: D.snapped.map(tm).join(', ') }) : '') + t('info.slicerNote'))));
 
-  info.append(fold('parts', t('info.partsTitle', { n: parts.length }),
+  more.append(fold('parts', t('info.partsTitle', { n: parts.length }),
     el('table', { class: 'parts' }, el('tbody', {}, parts.map((p) => el('tr', {},
       el('td', {}, el('span', { class: 'sw', style: `background:${partHex(p.id)}` }), `${pname(p)}${p.instances.length > 1 ? ` × ${p.instances.length}` : ''}`,
         el('div', { class: 'small' }, t(`mat.${p.id}`, null, p.material))),
@@ -1082,7 +1240,7 @@ function renderInfo() {
     logo: state.svgName || null, avisos: D.warn.map(tm), registro: D.log,
     piezas: parts.map((p) => ({ id: p.key, nombre: p.name, tri: p.tris, comp: p.components, vol: p.volume, estado: p.status, inclinada: p.tilt || null })),
   }, null, 2), t('file.log', { t: Date.now() }), 'application/json'));
-  info.append(fold('log', t('info.logTitle'),
+  more.append(fold('log', t('info.logTitle'),
     el('pre', { class: 'log' }, (D.log || []).join('\n')), el('div', { class: 'right', style: 'margin-top:8px' }, logBtn),
     el('p', { class: 'small' }, `Rugged Box ${VERSION}`)));
 }
@@ -1343,8 +1501,6 @@ const IDENT = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 const fileName = (p) => t(`file.${p.id}`) + (p.id === 'orgPanel' && p.side === 'base' ? t('file.baseSuffix') : '') + (p.key !== p.id ? '_' + (Number(p.key.replace(/\D/g, '')) + 1) : '');
 
 async function exportZip() {
-  const btn = $('#btnZip');
-  btn.disabled = true; btn.textContent = t('ui.exporting');
   try {
     const r = await finalBuild();
     const layout = computeLayout(r);
@@ -1393,10 +1549,10 @@ async function exportZip() {
     const zipName = `rugged-box_${I.L}x${I.W}x${I.closedHeight}.zip`;
     download(zipStore(files), zipName);
     toast(t('export.done', { zip: zipName, n: r.parts.length }));
+    return true;
   } catch (e) {
     toast(t('export.failed', { error: String(e.message).split('\n')[0] }), { kind: 'err' });
-  } finally {
-    btn.disabled = false; btn.textContent = t('ui.exportAll');
+    return false;
   }
 }
 
@@ -1557,8 +1713,9 @@ function setHidden(list) {
 }
 function updateShowBtn() {
   const n = shownGroups().filter((g) => ui.hidden.includes(g)).length;
-  $('#btnShowText').textContent = n ? t('ui.showHidden', { n }) : t('ui.show');
-  $('#btnShow').classList.toggle('on', !!n || ui.grid === false);
+  // Botón de icono: el número de piezas ocultas va en su insignia y en su nombre.
+  $('#btnShowText').textContent = n ? String(n) : '';
+  $('#btnShow').setAttribute('aria-label', n ? t('ui.showHidden', { n }) : t('ui.show'));
 }
 function fillShowMenu() {
   const m = $('#showMenu');
@@ -1641,20 +1798,126 @@ async function copyLink() {
   try { await navigator.clipboard.writeText(url); toast(t('config.linkCopied')); }
   catch { toast(t('config.linkFailed'), { kind: 'err' }); }
 }
-function fillConfigMenu() {
-  const m = $('#configMenu');
-  const file = el('input', { type: 'file', accept: '.json,application/json', hidden: '' });
-  file.addEventListener('change', () => { const f = file.files[0]; m.hidePopover(); if (f) importConfig(f); });
-  m.replaceChildren(
-    el('button', { class: 'menu-item', onclick: () => { m.hidePopover(); exportConfig(); } }, t('config.save')),
-    el('button', { class: 'menu-item', onclick: () => file.click() }, t('config.open')),
-    el('button', { class: 'menu-item', onclick: () => { m.hidePopover(); copyLink(); } }, t('config.copyLink')),
-    el('hr'), el('div', { class: 'menu-note' }, t('config.note')), file);
+/* --- Mis cajas: configuraciones guardadas en este navegador --- */
+const STORE_BOXES = 'ruggedbox.boxes.v1';
+const BOXES_MAX = 24;
+const loadBoxes = () => { try { const l = JSON.parse(safeGet(STORE_BOXES) || '[]'); return Array.isArray(l) ? l : []; } catch { return []; } };
+const saveBoxes = (l) => safeSet(STORE_BOXES, JSON.stringify(l.slice(0, BOXES_MAX)));
+async function saveToBoxes() {
+  const name = await sheet({ title: t('boxes.saveTitle'), message: t('boxes.saveBody'), confirm: t('boxes.save'), input: t('boxes.defaultName', { l: fmtFile(state.P.innerL), w: fmtFile(state.P.innerW) }) });
+  if (!name) return;
+  const list = loadBoxes().filter((b) => b.name !== name);
+  list.unshift({ name, date: Date.now(), data: configData() });
+  saveBoxes(list);
+  toast(t('boxes.saved', { name, n: Math.min(list.length, BOXES_MAX) }));
 }
-menuFor($('#btnConfig'), $('#configMenu'), fillConfigMenu);
+function openBox(b) {
+  importConfig(new File([JSON.stringify(b.data)], b.name + '.json'));
+}
+function removeBox(i) {
+  const list = loadBoxes();
+  const [b] = list.splice(i, 1);
+  saveBoxes(list);
+  toast(t('boxes.removed', { name: b.name }), { action: t('ui.undo'), onAction: () => { const l = loadBoxes(); l.splice(Math.min(i, l.length), 0, b); saveBoxes(l); } });
+}
+
+/* --- Restablecer la caja (no pregunta: se puede deshacer) --- */
+function resetBox() {
+  if (snapshot() === JSON.stringify(Object.fromEntries(Object.entries(DEFAULTS).filter(([k]) => !CAL_KEYS.includes(k))))) { toast(t('reset.already')); return; }
+  remember();
+  state.P = { ...DEFAULTS };
+  applyProfile();                     // la calibración de la impresora se conserva
+  safeDel(STORE);
+  try { history.replaceState(null, '', location.pathname); } catch { /* límite del navegador */ }
+  buildParams();
+  runPack(true);
+  schedule();
+  toast(t('reset.done'), { action: t('ui.undo'), onAction: undo });
+}
+
+/* --- Ocultar el inspector: la caja a toda la ventana --- */
+function setInspector(on) {
+  ui.inspector = on; saveUi();
+  document.body.classList.toggle('no-inspector', !on);
+  $('#btnInspector').setAttribute('aria-pressed', String(on));
+}
+function focusSearch() {
+  if (!ui.inspector) setInspector(true);
+  const s = $('#search');
+  s?.focus(); s?.select();
+}
+
+/* --- Más: abrir y guardar, mis cajas, exportación, apariencia, idioma y atajos --- */
+const configFile = el('input', { type: 'file', accept: '.json,application/json', hidden: '' });
+configFile.addEventListener('change', () => { const f = configFile.files[0]; configFile.value = ''; if (f) importConfig(f); });
+document.body.append(configFile);
+function fillMoreMenu() {
+  const m = $('#moreMenu');
+  const item = (id, text, fn, extra) => el('button', { class: 'menu-item', id, onclick: () => { m.hidePopover(); fn(); } }, el('span', { class: 'txt' }, text), extra ? el('kbd', {}, extra) : null);
+  const mod = IS_MAC ? '⌘' : 'Ctrl+';
+  const boxes = loadBoxes();
+  const boxRows = boxes.map((b, i) => el('div', { class: 'menu-line' },
+    el('button', { class: 'menu-item', onclick: () => { m.hidePopover(); openBox(b); } }, el('span', { class: 'txt' }, b.name, el('small', {}, fdate(b.date, true)))),
+    el('button', { class: 'icon plain sm', title: t('boxes.remove', { name: b.name }), 'aria-label': t('boxes.remove', { name: b.name }), onclick: () => { removeBox(i); fillMoreMenu(); placeMenu($('#btnMore'), m); m.querySelector('button')?.focus(); } }, '×')));
+  // Apariencia: segmentos (automática, clara, oscura).
+  const theme = el('div', { class: 'seg', role: 'radiogroup', 'aria-label': t('ui.appearance') }, THEMES.map((th) => el('button', {
+    class: (ui.theme || 'auto') === th ? 'on' : '', role: 'radio', 'aria-checked': String((ui.theme || 'auto') === th),
+    onclick: () => { ui.theme = th; saveUi(); applyTheme(); fillMoreMenu(); m.querySelector('.seg .on')?.focus(); } }, t(`ui.theme.${th}`))));
+  const langSel = el('select', { id: 'lang', class: 'lang', 'aria-label': t('ui.language') }, langs().map(({ code, name }) => el('option', { value: code, ...(code === lang() ? { selected: '' } : {}) }, name)));
+  langSel.addEventListener('change', () => setLang(langSel.value));
+  m.replaceChildren(
+    item('mOpen', t('config.open'), () => configFile.click(), mod + 'O'),
+    item('mSave', t('config.save'), exportConfig, mod + 'S'),
+    item('mLink', t('config.copyLink'), copyLink),
+    el('hr'),
+    el('div', { class: 'menu-sub' }, t('boxes.title')),
+    ...boxRows,
+    item('mBoxSave', t('boxes.saveItem'), saveToBoxes),
+    el('hr'),
+    item('mStl', t('ui.stlPerPart') + '…', exportSingles),
+    item('mReset', t('ui.resetBox'), resetBox),
+    el('hr'),
+    el('div', { class: 'menu-field' }, el('span', { class: 'lbl' }, t('ui.appearance')), theme),
+    el('div', { class: 'menu-field' }, el('span', { class: 'lbl' }, t('ui.language')), langSel),
+    menuSwitch(t('ui.allAdvanced'), !!ui.expert, (v) => { ui.expert = v; saveUi(); buildParams(); }),
+    item('mKeys', t('keys.title'), showShortcuts, '?'),
+    el('hr'), el('div', { class: 'menu-note' }, t('config.note')));
+}
+menuFor($('#btnMore'), $('#moreMenu'), fillMoreMenu);
+
+/* --- Vistas estándar --- */
+const VIEWS = ['iso', 'front', 'top', 'right', 'back', 'left'];
+function fillViewsMenu() {
+  const m = $('#viewsMenu');
+  m.replaceChildren(el('div', { class: 'menu-sub' }, t('views.title')),
+    ...VIEWS.map((v, i) => el('button', { class: 'menu-item', onclick: () => { m.hidePopover(); viewer.fit(v); } }, el('span', { class: 'txt' }, t(`views.${v}`)), i ? null : el('kbd', {}, '0'))));
+}
+menuFor($('#btnViews'), $('#viewsMenu'), fillViewsMenu);
+
+/* --- Atajos de teclado (hoja) --- */
+function showShortcuts() {
+  const mod = IS_MAC ? '⌘' : 'Ctrl+';
+  const rows = [
+    [mod + 'Z', t('ui.undo')], [IS_MAC ? '⇧⌘Z' : t('keys.redoWin'), t('ui.redo')],
+    [mod + 'K', t('ui.searchTitle')], [mod + 'E', t('ui.export')], [mod + 'S', t('config.save')], [mod + 'O', t('config.open')],
+    [IS_MAC ? '⌥⌘I' : 'Ctrl+Alt+I', t('ui.inspectorTitle')],
+    ['1 · 2 · 3', t('keys.views')], ['F', t('ui.fit')], ['0', t('views.iso')],
+    ['I', t('ui.interior')], ['X', t('ui.section')], ['G', t('ui.ground')], ['?', t('keys.title')],
+    [t('keys.arrows'), t('keys.arrowsDo')],
+  ];
+  const dlg = document.body.appendChild(el('dialog', { class: 'sheet', 'aria-label': t('keys.title') }));
+  dlg.addEventListener('close', () => dlg.remove());
+  const done = el('button', { class: 'primary', onclick: () => dlg.close() }, t('ui.done'));
+  dlg.append(el('h3', {}, t('keys.title')),
+    el('dl', { class: 'keys' }, rows.map(([k, v]) => el('div', {}, el('dt', {}, el('kbd', {}, k)), el('dd', {}, v)))),
+    el('div', { class: 'btns' }, done));
+  dlg.showModal();
+  done.focus();
+}
 
 /* --- Organizar las placas (vista «Placas») --- */
 const PLATE_ITEM = (() => { for (const g of SCHEMA) for (const it of g.items) if (it.k === 'plateMode') return [g, it]; return null; })();
+const plateModeLabel = () => itemText(PLATE_ITEM[0], PLATE_ITEM[1]);
 const plateModeText = (v) => optionText(PLATE_ITEM[0], PLATE_ITEM[1], v, Object.fromEntries(PLATE_ITEM[1].options)[v]);
 function updatePlatesBtn() {
   $('#btnPlatesText').textContent = plateModeText(state.P.plateMode || 'compact');
@@ -1682,7 +1945,8 @@ menuFor($('#btnPlates'), $('#platesMenu'), fillPlatesMenu);
 const colorText = (hex) => { const k = paletteKey(hex); return k ? t(`color.${k}`) : normHex(hex); };
 function updateColorsBtn() {
   const n = Object.keys(parseColors(state.P.partColors)).length;
-  $('#btnColorsText').textContent = n ? t('colors.btnN', { n }) : t('colors.btn');
+  $('#btnColorsText').textContent = n ? String(n) : '';
+  $('#btnColors').setAttribute('aria-label', n ? t('colors.btnN', { n }) : t('colors.btn'));
 }
 function setPartColor(g, hex) {
   const o = parseColors(state.P.partColors);
@@ -1774,55 +2038,152 @@ $('#sectionPos').addEventListener('input', section);
 $('#btnFit').addEventListener('click', () => viewer.fit());
 $('#calBack').addEventListener('click', hideCalib);
 $('#calDl').addEventListener('click', downloadCalib);
-$('#btnZip').addEventListener('click', exportZip);
-$('#btnStl').addEventListener('click', exportSingles);
-// Restablecer no pregunta: se hace y se puede deshacer (historial).
-$('#btnReset').addEventListener('click', () => {
-  if (snapshot() === JSON.stringify(Object.fromEntries(Object.entries(DEFAULTS).filter(([k]) => !CAL_KEYS.includes(k))))) { toast(t('reset.already')); return; }
-  remember();
-  state.P = { ...DEFAULTS };
-  applyProfile();                     // la calibración de la impresora se conserva
-  safeDel(STORE);
-  try { history.replaceState(null, '', location.pathname); } catch { /* límite del navegador */ }
-  buildParams();
-  runPack(true);
-  schedule();
-  toast(t('reset.done'), { action: t('ui.undo'), onAction: undo });
-});
+$('#btnZip').addEventListener('click', exportSheet);
+$('#btnSearch').addEventListener('click', focusSearch);
+$('#btnInspector').addEventListener('click', () => setInspector(!ui.inspector));
+setInspector(ui.inspector !== false);
 $('#btnUndo').addEventListener('click', undo);
 $('#btnRedo').addEventListener('click', redo);
-// Ctrl/⌘+Z y Ctrl/⌘+Mayús+Z (o Ctrl+Y). En un campo de texto manda el
-// deshacer del propio campo.
+
+/** Cambia de vista como si se pulsara su segmento. */
+const setView = (mode) => $(`#modeSeg [data-mode="${mode}"]`)?.click();
+/** ¿El foco está en un campo donde las teclas escriben? */
+const typing = (tg) => tg && (tg.isContentEditable || tg.tagName === 'TEXTAREA' || tg.tagName === 'SELECT'
+  || (tg.tagName === 'INPUT' && !['checkbox', 'radio', 'range', 'button'].includes(tg.type)));
+// Atajos: Ctrl/⌘+Z y Ctrl/⌘+Mayús+Z (o Ctrl+Y); en un campo de texto manda
+// el deshacer del propio campo. Teclas sueltas solo fuera de los campos.
 document.addEventListener('keydown', (e) => {
-  if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
-  const key = e.key.toLowerCase();
-  if (key !== 'z' && key !== 'y') return;
-  const tg = e.target;
-  if (tg && (tg.isContentEditable || tg.tagName === 'TEXTAREA' || (tg.tagName === 'INPUT' && ['text', 'number', 'search'].includes(tg.type)))) return;
   if (document.querySelector('dialog[open]')) return;
-  e.preventDefault();
-  if (key === 'y' || e.shiftKey) redo(); else undo();
+  const key = e.key.toLowerCase();
+  const tg = e.target;
+  if (e.ctrlKey || e.metaKey) {
+    if (e.altKey) { if (e.code === 'KeyI') { e.preventDefault(); setInspector(!ui.inspector); } return; }
+    if (key === 'z' || key === 'y') {
+      if (typing(tg) && tg.type !== 'search' && tg.tagName !== 'SELECT') return;
+      e.preventDefault();
+      if (key === 'y' || e.shiftKey) redo(); else undo();
+      return;
+    }
+    const act = { k: focusSearch, f: focusSearch, e: exportSheet, s: exportConfig, o: () => configFile.click() }[key];
+    if (act && !e.shiftKey) { e.preventDefault(); act(); }
+    return;
+  }
+  if (e.altKey || typing(tg) || document.querySelector(':popover-open')) return;
+  if (key === '/') { e.preventDefault(); focusSearch(); return; }
+  if (e.key === '?') { e.preventDefault(); showShortcuts(); return; }
+  if (e.shiftKey) return;
+  const views = { 1: 'assembled', 2: 'exploded', 3: 'print' };
+  if (views[key]) { setView(views[key]); return; }
+  if (key === '0') { viewer.fit('iso'); return; }
+  if (key === 'f') { viewer.fit(); return; }
+  if (key === 'i') { $('#inner').click(); return; }
+  if (key === 'x') { $('#section').click(); return; }
+  if (key === 'g') { ui.grid = ui.grid === false; saveUi(); viewer.setGrid(ui.grid); updateShowBtn(); }
 });
 for (const r of document.querySelectorAll('.toolbar input[type=range]')) paintRange(r);
+
+/* ------------------------------------------------------------------ */
+/*  Arrastrar archivos a la ventana: SVG → contenido, JSON → abrir    */
+/* ------------------------------------------------------------------ */
+let dragDepth = 0;
+const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
+window.addEventListener('dragenter', (e) => { if (!hasFiles(e)) return; dragDepth++; $('#dropHint').hidden = false; });
+window.addEventListener('dragleave', (e) => { if (!hasFiles(e)) return; if (--dragDepth <= 0) { dragDepth = 0; $('#dropHint').hidden = true; } });
+window.addEventListener('dragover', (e) => { if (hasFiles(e)) e.preventDefault(); });
+window.addEventListener('drop', async (e) => {
+  if (!hasFiles(e)) return;
+  e.preventDefault();
+  dragDepth = 0; $('#dropHint').hidden = true;
+  const files = [...e.dataTransfer.files];
+  const json = files.find((f) => /\.json$/i.test(f.name) || f.type === 'application/json');
+  if (json) { importConfig(json); return; }
+  const svgs = files.filter((f) => /\.svg$/i.test(f.name) || f.type === 'image/svg+xml');
+  if (!svgs.length) { toast(t('drop.unknown'), { kind: 'err' }); return; }
+  const n0 = state.objects.length;
+  const P0 = { insertMode: state.P.insertMode, lidMode: state.P.lidMode };
+  await addObjects(svgs);
+  const added = state.objects.length - n0;
+  if (!added) return;
+  // Un solo SVG puede ser el logo de la tapa: se ofrece cambiarlo de sitio.
+  if (svgs.length === 1) {
+    const f = svgs[0];
+    toast(t('drop.added', { n: added }), { action: t('drop.asLogo'), onAction: async () => {
+      state.objects.splice(n0, added); saveObjects();
+      Object.assign(state.P, P0);
+      await setLogo(f);
+      buildParams(); contentChanged();
+    } });
+  } else toast(t('drop.added', { n: added }));
+});
+
+/* ------------------------------------------------------------------ */
+/*  Hoja «Exportar»: lo que se va a descargar, tal cual                */
+/* ------------------------------------------------------------------ */
+function exportSheet() {
+  if (document.querySelector('dialog[open]')) return;
+  const dlg = document.body.appendChild(el('dialog', { class: 'sheet wide', 'aria-label': t('exp.title') }));
+  dlg.addEventListener('close', () => dlg.remove());
+  const list = el('div', { class: 'explist' });
+  const head = el('p', { class: 'small' });
+  const fill = () => {
+    list.replaceChildren();
+    const r = state.result, L = state.layout;
+    if (!r || !L) { head.textContent = t('exp.pending'); return; }
+    const byId = Object.fromEntries(r.parts.map((p) => [p.key, p]));
+    head.textContent = t('exp.summary', { plates: L.plates.length, parts: r.parts.length });
+    L.plates.forEach((pl, k) => {
+      const tag = plateTag(L, pl, byId);
+      const hexes = [...new Set(pl.items.map((it) => partHex(byId[it.partId].id)))];
+      list.append(el('div', { class: 'exprow' },
+        el('span', { class: 'swatches', 'aria-hidden': 'true' }, hexes.slice(0, 4).map((h) => el('span', { class: 'sw', style: `background:${h}` }))),
+        el('div', { class: 'expinfo' },
+          el('div', { class: 'name' }, t('info.plateN', { n: k + 1 }) + (tag ? ` · ${tag}` : '')),
+          el('div', { class: 'small' }, plateContents(pl, byId)),
+          el('div', { class: 'small file' }, `${t('file.platesDir')}/${t('file.plate', { n: k + 1 })}${tag ? '_' + tagSlug(tag) : ''}.stl`))));
+    });
+    list.append(el('div', { class: 'exprow extra' }, el('div', { class: 'expinfo' },
+      el('div', { class: 'name' }, t('exp.also')),
+      el('div', { class: 'small' }, t('exp.alsoList', { n: r.parts.length, readme: t('file.readme'), params: t('file.params') })))));
+  };
+  // Reparto en placas: el mismo ajuste que el menú «Placas» y el inspector.
+  const mode = el('select', { 'aria-label': plateModeLabel() }, PLATE_MODES.map((v) => el('option', { value: v, ...(v === (state.P.plateMode || 'compact') ? { selected: '' } : {}) }, plateModeText(v))));
+  mode.addEventListener('change', () => { setParam('plateMode', mode.value); controls.plateMode?.set(mode.value); updatePlatesBtn(); fill(); });
+  const aids = el('input', { type: 'checkbox', class: 'switch', role: 'switch', 'aria-label': keyLabel('aidsInPart'), ...(state.P.aidsInPart ? { checked: '' } : {}) });
+  aids.addEventListener('change', () => { setParam('aidsInPart', aids.checked); controls.aidsInPart?.set(aids.checked); });
+  const zip = el('button', { class: 'primary' }, t('exp.zip'));
+  zip.addEventListener('click', async () => {
+    zip.disabled = true; zip.textContent = t('ui.exporting');
+    const ok = await exportZip();
+    if (ok && dlg.open) dlg.close();
+    else if (dlg.isConnected) { zip.disabled = false; zip.textContent = t('exp.zip'); }
+  });
+  const stl = el('button', { onclick: () => { dlg.close(); exportSingles(); } }, t('ui.stlPerPart') + '…');
+  const cancel = el('button', { class: 'plain', onclick: () => dlg.close() }, t('ui.cancel'));
+  fill();
+  dlg.append(el('h3', {}, t('exp.title')), head,
+    el('div', { class: 'expopts' },
+      el('label', { class: 'field sel' }, el('span', { class: 'lbl' }, plateModeLabel()), mode),
+      el('label', { class: 'field tog' }, el('span', { class: 'lbl' }, keyLabel('aidsInPart')), aids)),
+    list,
+    el('p', { class: 'small' }, t('exp.note')),
+    el('div', { class: 'btns' }, cancel, stl, zip));
+  dlg.showModal();
+  zip.focus();
+}
 /* ------------------------------------------------------------------ */
 /*  Idioma                                                            */
 /* ------------------------------------------------------------------ */
-const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || '');
 /** Textos fijos de index.html: data-i18n (texto), data-i18n-title, data-i18n-aria. */
 function translateStatic() {
   for (const n of document.querySelectorAll('[data-i18n]')) n.textContent = t(n.dataset.i18n);
   for (const n of document.querySelectorAll('[data-i18n-title]')) n.title = t(n.dataset.i18nTitle);
   for (const n of document.querySelectorAll('[data-i18n-aria]')) n.setAttribute('aria-label', t(n.dataset.i18nAria));
-  $('#btnUndo').title = t(IS_MAC ? 'ui.undoKeyMac' : 'ui.undoKey');
-  $('#btnRedo').title = t(IS_MAC ? 'ui.redoKeyMac' : 'ui.redoKey');
+  updateHist();
   document.querySelector('meta[name=description]')?.setAttribute('content', t('app.description'));
 }
-const langSel = $('#lang');
-for (const { code, name } of langs()) langSel.append(el('option', { value: code, ...(code === lang() ? { selected: '' } : {}) }, name));
-langSel.addEventListener('change', () => setLang(langSel.value));
 // Cambiar de idioma no recalcula nada: los mensajes del motor ya son claves.
 onLang(() => {
-  langSel.value = lang();
+  const ls = $('#lang'); if (ls) ls.value = lang();
   translateStatic();
   updateShowBtn();
   updatePlatesBtn();
@@ -1831,7 +2192,6 @@ onLang(() => {
   if (state.result && shown.full) renderInfo(); else if (state.objects.length) updateContent();
   showStatusInfo();
   if (state.calBarInfo) $('#calbarText').textContent = t('status.calBar', state.calBarInfo);
-  const b = $('#btnZip'); if (!b.disabled) b.textContent = t('ui.exportAll');
   updateBusy();
 });
 translateStatic();
@@ -1844,7 +2204,7 @@ schedule();
 // Asidero para las pruebas de interfaz (tests/ui.e2e.mjs): estado, visor e
 // historial, y un recuento de lo que debe mantenerse estable (fugas).
 window.__rugged = {
-  state, viewer, setParam, contentChanged, buildParams, hist, undo, redo, toast, configData, importConfig,
+  state, ui, viewer, setParam, exportSheet, showShortcuts, contentChanged, buildParams, hist, undo, redo, toast, configData, importConfig,
   stats: () => ({
     geometries: viewer.renderer.info.memory.geometries,
     textures: viewer.renderer.info.memory.textures,

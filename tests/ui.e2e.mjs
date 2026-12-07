@@ -110,7 +110,7 @@ await page.click('#btnUndo');
 check(await P(page, 'sealMode') !== 'cord' && !(await page.isDisabled('#btnRedo')), 'Deshacer vuelve al sellado anterior');
 await page.click('#btnRedo');
 check(await P(page, 'sealMode') === 'cord', 'Rehacer lo recupera');
-await page.locator('#viewport').click({ position: { x: 300, y: 300 } });
+await page.locator('#viewport').click({ position: { x: 800, y: 420 } });
 await page.keyboard.press('Control+z');
 check(await P(page, 'sealMode') !== 'cord', 'Ctrl+Z deshace');
 await page.keyboard.press('Control+Shift+z');
@@ -122,8 +122,9 @@ for (const v of [130, 140, 150, 160]) await page.evaluate((x) => { const r = doc
 check(await P(page, 'innerL') === 160 && (await page.evaluate(() => window.__rugged.hist.undo.length)) === before + 1, 'arrastrar un deslizador cuenta como un paso del historial');
 await page.click('#btnUndo');
 check(await P(page, 'innerL') === 120, 'y se deshace de una vez (160 → 120 mm)');
-// Restablecer no pregunta y se puede deshacer.
-await page.click('#btnReset');
+// Restablecer (menú «Más») no pregunta y se puede deshacer.
+const more = async (id) => { await page.click('#btnMore'); await page.click(`#moreMenu #${id}`); };
+await more('mReset');
 check(await P(page, 'sealMode') === 'tpu' && await page.locator('.toast button').count() === 1, 'Restablecer actúa sin preguntar y ofrece «Deshacer»');
 await page.click('.toast button');
 check(await P(page, 'sealMode') === 'cord' && await P(page, 'lidMode') === 'org', 'deshacer el restablecimiento devuelve la caja');
@@ -135,7 +136,7 @@ await page.locator('button:has-text("Nuevo…")').click();
 check(await page.locator('dialog.sheet[open]').count() === 1 && await page.evaluate(() => document.activeElement?.tagName) === 'INPUT', 'la hoja «Nuevo perfil» se abre con el foco en el nombre');
 await page.keyboard.press('Escape');
 check(await noDialogs(page), 'Esc la cierra y no queda en el documento');
-await page.click('#btnStl');
+await more('mStl');
 await page.locator('dialog.sheet .list').waitFor({ timeout: 180000 });
 const nRows = await page.locator('dialog.sheet .list > div').count();
 await page.locator('dialog.sheet button:has-text("Hecho")').click();
@@ -178,6 +179,64 @@ await page.keyboard.press('Escape');
 check(await until(() => !document.querySelector('.help-pop:popover-open') && [...document.querySelectorAll('.help-pop')].every((p) => !p.children.length)), 'Esc cierra la ficha y la vacía');
 check(await noDialogs(page), 'sin diálogos del navegador');
 
+/* 4c. Calidad de vida ---------------------------------------------- */
+console.log('\nCalidad de vida');
+await page.fill('#search', 'pared');
+const found = await page.locator('#params .found .field').count();
+check(found >= 2 && !(await page.isVisible('#params .tabs .on')), `el buscador encuentra ajustes de todas las pestañas («pared»: ${found})`);
+await page.press('#search', 'Escape');
+check(await page.inputValue('#search') === '' && await page.isVisible('#params .tabs .on'), 'Esc vacía la búsqueda y vuelve a la pestaña');
+await tab(page, 'caja');
+await page.evaluate(() => window.__rugged.setParam('innerW', 95));
+check(await page.isVisible('[data-k="innerW"].changed button.reset') && await page.isVisible('#params [data-tab="caja"] .tdot'), 'un ajuste cambiado se marca, con su «Restablecer», y la pestaña lleva un punto');
+check(/Ancho/.test(await page.getAttribute('#btnUndo', 'title')), `«Deshacer» dice qué deshace («${await page.getAttribute('#btnUndo', 'title')}»)`);
+await page.click('[data-k="innerW"] button.reset');
+check(await P(page, 'innerW') === 80 && !(await page.isVisible('[data-k="innerW"].changed')), '«Restablecer» vuelve al valor inicial de ese ajuste');
+const nMore = await page.locator('#params .morebtn').count();
+const f0 = await page.locator('#params .field').count();
+await page.locator('#params .morebtn').first().click();
+check(nMore >= 1 && await page.locator('#params .field').count() > f0 && await page.getAttribute('#params .morebtn >> nth=0', 'aria-expanded') === 'true', `«Más ajustes» abre los avanzados de su sección (${nMore} secciones con más ajustes)`);
+await page.locator('#params .morebtn').first().click();
+await page.locator('#viewport').click({ position: { x: 800, y: 420 } });
+await page.keyboard.press('?');
+check(await page.locator('dialog.sheet dl.keys').count() === 1, '«?» enseña los atajos de teclado');
+await page.keyboard.press('Escape');
+check(await noDialogs(page), 'y Esc la cierra sin dejar nada');
+await page.click('#btnZip');
+await page.locator('dialog.sheet .exprow').first().waitFor();
+const rows = await page.locator('dialog.sheet .exprow').count();
+check(rows >= 3 && /placa_1/.test(await page.locator('dialog.sheet').innerText()), `«Exportar…» enseña las placas y sus archivos (${rows} filas)`);
+await page.keyboard.press('Escape');
+check(await noDialogs(page), 'la hoja de exportación se cierra con Esc');
+await page.click('#btnInspector');
+check(!(await page.isVisible('#params')) && await page.getAttribute('#btnInspector', 'aria-pressed') === 'false', 'el inspector se oculta para ver la caja a toda la ventana');
+await page.click('#btnInspector');
+check(await page.isVisible('#params'), 'y vuelve');
+await page.click('#btnMore');
+await page.locator('#moreMenu .seg button').nth(2).click();
+const dk = await page.evaluate(() => ({ th: document.documentElement.dataset.theme, bg: getComputedStyle(document.body).backgroundColor }));
+await page.locator('#moreMenu .seg button').nth(0).click();
+check(dk.th === 'dark' && /\(28, 28, 30\)/.test(dk.bg) && await page.evaluate(() => !document.documentElement.dataset.theme), `apariencia elegida a mano (oscura: fondo ${dk.bg}) y de vuelta a automática`);
+await page.keyboard.press('Escape');
+await more('mBoxSave');
+await page.locator('dialog.sheet input').fill('Caja de prueba');
+await page.keyboard.press('Enter');
+await noDialogs(page);
+await page.click('#btnMore');
+check(await page.locator('#moreMenu .menu-line:has-text("Caja de prueba")').count() === 1, '«Mis cajas» guarda la caja en el navegador y la lista');
+await page.keyboard.press('Escape');
+const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="30mm" height="20mm" viewBox="0 0 30 20"><rect width="30" height="20"/></svg>';
+const n0 = await page.evaluate(() => window.__rugged.state.objects.length);
+await page.evaluate((txt) => {
+  const dt = new DataTransfer(); dt.items.add(new File([txt], 'pieza.svg', { type: 'image/svg+xml' }));
+  for (const type of ['dragenter', 'dragover', 'drop']) window.dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true }));
+}, svg);
+await page.waitForFunction((n) => window.__rugged.state.objects.length === n + 1, n0);
+check(await page.isHidden('#dropHint') && await page.locator('.toast button:has-text("Usar como logo")').count() === 1, 'soltar un SVG en la ventana lo añade al contenido y ofrece usarlo como logo');
+await page.locator('.toast button:has-text("Usar como logo")').click();
+check(await page.waitForFunction((n) => window.__rugged.state.objects.length === n && window.__rugged.state.svgName === 'pieza.svg', n0, { timeout: 3000 }).then(() => true, () => false), '«Usar como logo» lo pasa a la tapa');
+await idle(page);
+
 /* 5. Accesibilidad ------------------------------------------------- */
 console.log('\nPara todo el mundo');
 for (const t of ['caja', 'contenido', 'tapa', 'mecanica', 'impresion']) {
@@ -205,7 +264,7 @@ await ctx.close();
   const { ctx: c2, page: p2 } = await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   const m = await p2.evaluate(() => ({
     over: document.scrollingElement.scrollWidth - innerWidth,
-    btn: Math.min(...[...document.querySelectorAll('.actions button')].map((b) => b.getBoundingClientRect().height)),
+    btn: Math.min(...[...document.querySelectorAll('.actions button')].filter((x) => x.offsetParent).map((b) => b.getBoundingClientRect().height)),
     sel: Math.min(...[...document.querySelectorAll('.seg button')].map((b) => b.getBoundingClientRect().height)),
     coarse: matchMedia('(pointer: coarse)').matches,
   }));
@@ -278,7 +337,7 @@ console.log('\nIdiomas');
   await idle(p5);
   const scan = () => p5.evaluate(() => {
     const out = [];
-    const exp = document.querySelector('.expert input'); if (exp && !exp.checked) exp.click();
+    window.__rugged.ui.expert = true;
     for (const tb of document.querySelectorAll('#params [data-tab]')) { tb.click(); out.push(document.querySelector('#params').innerText); }
     document.querySelectorAll('#info details').forEach((d) => { d.open = true; });
     const info = document.querySelector('#info').cloneNode(true);
@@ -293,7 +352,9 @@ console.log('\nIdiomas');
   check(en.lang === 'en' && !left.length, `navegador en inglés: interfaz en inglés${left.length ? ' — quedan: ' + left.slice(0, 4).join(' | ') : ''}`);
   // Cambio desde el selector: inmediato, sin recalcular, y se recuerda.
   const before = await p5.evaluate(() => window.__rugged.state.result);
+  await p5.click('#btnMore');
   await p5.selectOption('#lang', 'es');
+  await p5.keyboard.press('Escape');
   const es = await scan();
   const same = await p5.evaluate(() => window.__rugged.state.result).then((r) => JSON.stringify(r?.D?.inner) === JSON.stringify(before?.D?.inner));
   const leftEn = [...new Set(es.text.split('\n').filter((l) => /\b(the|with|lid|box|settings?|width|hinges?|latch(es)?)\b/i.test(l) && !/English|Rugged Box|Gridfinity/.test(l)))];

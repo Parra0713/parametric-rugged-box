@@ -84,8 +84,19 @@ export class Viewer {
     this.renderer.domElement.style.width = '100%';
     this.renderer.domElement.style.height = '100%';
     this.camera.aspect = w / h;
+    // Lo que flota a la izquierda (la tarjeta de resultado) no tapa la caja:
+    // el centro de la vista se corre la mitad de su ancho.
+    if (this.inset) this.camera.setViewOffset(w, h, -this.inset / 2, 0, w, h); else this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();
     this.requestRender();
+  }
+
+  /** Ancho en px que tapa la tarjeta flotante (0 = nada). */
+  setInset(px) {
+    px = Math.max(0, Math.round(px));
+    if (px === (this.inset || 0)) return;
+    this.inset = px;
+    this.resize();
   }
 
   requestRender() {
@@ -328,13 +339,16 @@ export class Viewer {
     this.grid.visible = false;
   }
 
-  fit() {
+  /** Encuadra la caja; `view` elige una vista estándar (iso, front, top, right, back, left). */
+  fit(view) {
     const box = new THREE.Box3().setFromObject(this.root);
     if (box.isEmpty()) return;
     const c = box.getCenter(new THREE.Vector3());
     const r = box.getSize(new THREE.Vector3()).length() / 2;
     const d = r / Math.sin((this.camera.fov * Math.PI) / 360) * 1.05;
-    const dir = this.mode === 'print' ? new THREE.Vector3(0, -0.9, 1.3) : new THREE.Vector3(-0.75, -1, 0.75);
+    const VIEW = { iso: [-0.75, -1, 0.75], front: [0, -1, 0.08], back: [0, 1, 0.08], left: [-1, 0, 0.08], right: [1, 0, 0.08], top: [0, -0.02, 1] };
+    const dir = VIEW[view] ? new THREE.Vector3(...VIEW[view])
+      : this.mode === 'print' ? new THREE.Vector3(0, -0.9, 1.3) : new THREE.Vector3(-0.75, -1, 0.75);
     this.controls.target.copy(c);
     this.camera.position.copy(c).add(dir.normalize().multiplyScalar(d));
     this.camera.near = d / 100; this.camera.far = d * 20;

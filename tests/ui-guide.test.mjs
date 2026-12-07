@@ -1,9 +1,10 @@
 /**
- * Guía de interfaz (docs/GUIA-INTERFAZ.md): lo que se puede medir sin
+ * Guía de interfaz (docs/GUIA-INTERFAZ.md, reglas firmes): lo que se puede medir sin
  * navegador (Node):
  *   node tests/ui-guide.test.mjs
  *
- *  1. Contraste AA (≥ 4,5:1) de cada pareja texto/fondo, en claro y oscuro.
+ *  1. Contraste AA (≥ 4,5:1) de cada pareja texto/fondo, en claro y oscuro
+ *     (cada color en :root con light-dark(claro, oscuro)).
  *  2. Hoja de estilos: sin mayúsculas forzadas, con foco visible, movimiento
  *     reducido, modo oscuro, objetivos táctiles y solo variables de color.
  *  3. Código de la interfaz: sin alert/confirm/prompt del navegador; lo que
@@ -31,8 +32,11 @@ const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url),
 console.log('Contraste (WCAG AA)');
 const noComments = css.replace(/\/\*[\s\S]*?\*\//g, '');
 const tokensOf = (block) => Object.fromEntries([...block.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
-const light = tokensOf(noComments.match(/:root\s*\{([\s\S]*?)\}/)[1]);
-const dark = { ...light, ...tokensOf(noComments.match(/prefers-color-scheme:\s*dark\)\s*\{\s*:root\s*\{([\s\S]*?)\}/)[1]) };
+// Cada color se escribe una vez: light-dark(claro, oscuro).
+const root = tokensOf(noComments.match(/:root\s*\{([\s\S]*?)\}/)[1]);
+const splitTop = (v) => { const out = []; let d = 0, cur = ''; for (const ch of v) { if (ch === '(') d++; if (ch === ')') d--; if (ch === ',' && !d) { out.push(cur.trim()); cur = ''; } else cur += ch; } out.push(cur.trim()); return out; };
+const side = (i) => Object.fromEntries(Object.entries(root).map(([k, v]) => { const m = v.match(/^light-dark\(([\s\S]*)\)$/); return [k, m ? splitTop(m[1])[i] : v]; }));
+const light = side(0), dark = side(1);
 const parse = (c) => {
   if (c.startsWith('#')) { const h = c.slice(1); return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)).concat(1); }
   const m = c.match(/rgba?\(([^)]+)\)/);
@@ -66,8 +70,8 @@ for (const [name, T] of [['claro', light], ['oscuro', dark]]) {
 console.log('\nHoja de estilos');
 check(!/text-transform\s*:\s*uppercase/.test(noComments), 'sin mayúsculas forzadas (text-transform: uppercase)');
 check(!/letter-spacing\s*:\s*0\.[1-9]/.test(noComments), 'sin interletrado de rótulo');
-check(/:focus-visible/.test(css) && /prefers-reduced-motion:\s*reduce/.test(css) && /prefers-color-scheme:\s*dark/.test(css)
-  && /pointer:\s*coarse/.test(css) && /prefers-contrast:\s*more/.test(css), 'foco visible, movimiento reducido, oscuro, táctil y más contraste');
+check(/:focus-visible/.test(css) && /prefers-reduced-motion:\s*reduce/.test(css) && /light-dark\(/.test(css) && /\[data-theme="dark"\]\s*\{\s*color-scheme:\s*dark/.test(css)
+  && /pointer:\s*coarse/.test(css) && /prefers-contrast:\s*more/.test(css), 'foco visible, movimiento reducido, claro/oscuro (sistema o elegido), táctil y más contraste');
 check(/min-height:\s*44px/.test(css), 'objetivos táctiles de 44 px');
 {
   // Fuera de :root no se escriben colores sueltos (salvo sombras y el
@@ -99,6 +103,11 @@ console.log('\nCódigo de la interfaz');
   check(/\.dispose\(\)/.test(viewerJs) && /clearRoot\(\)/.test(viewerJs), 'el visor libera geometrías y materiales');
   check(/remember\(/.test(code) && /function undo\(\)/.test(code) && /function redo\(\)/.test(code) && /metaKey/.test(code), 'deshacer / rehacer con teclado');
   check(/when\(state\.P\)/.test(code) && /visSig\(\)/.test(code), 'revelación progresiva: el panel se repinta cuando cambia lo que aplica');
+  check(/function matches\(/.test(code) && /type: 'search'/.test(code) && /isChanged\(/.test(code) && /class: 'reset'/.test(code), 'buscador de ajustes y «Restablecer» en cada ajuste cambiado');
+  check(/ui\.more\[g\.id\]/.test(code) && !/ui\.expert \|\| !it\.adv/.test(code), '«Más ajustes» por sección (sin interruptor global obligatorio)');
+  check(/function exportSheet\(/.test(code) && /function showShortcuts\(/.test(code) && /addEventListener\('drop'/.test(code), 'hoja de exportación, atajos de teclado y soltar archivos');
+  check(/BOXES_MAX/.test(code) && /slice\(0, BOXES_MAX\)/.test(code), '«Mis cajas» con tope');
+  check(!/fetch\(|XMLHttpRequest|sendBeacon|WebSocket/.test(code), 'offline: la interfaz no hace peticiones de red');
   check(code.includes('VERSION') && VERSION === pkg.version, `una sola versión (${VERSION}) en la interfaz y en package.json`);
 }
 
@@ -163,6 +172,7 @@ console.log('\nHTML');
   check(!orphan.length, `campos con etiqueta${orphan.length ? ' — ' + orphan.join(', ') : ''}`);
   check(/role="status"[^>]*aria-live="polite"/.test(html) && /role="toolbar"/.test(html) && /id="toasts"/.test(html), 'estado en vivo, barra de herramientas y notificaciones');
   check(/id="btnUndo"[^>]*disabled/.test(html) && /id="btnRedo"[^>]*disabled/.test(html), 'deshacer y rehacer en la cabecera');
+  check(/<header class="top">[\s\S]*id="modeSeg"[\s\S]*id="btnZip" class="primary"[\s\S]*<\/header>/.test(html) && /id="info"/.test(html) && /id="params"/.test(html), 'barra unificada (vistas y acción principal), tarjeta de resultado e inspector');
   const upper = html.replace(/<svg[\s\S]*?<\/svg>/g, '').replace(/<[^>]+>/g, ' ').match(/\b[A-ZÁÉÍÓÚÑ]{4,}\b/g);
   check(!upper, `sin rótulos en mayúsculas${upper ? ' — ' + upper.join(', ') : ''}`);
 }
@@ -195,7 +205,7 @@ console.log('\nIdiomas');
   const code = js.split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n').replace(/\/\*[\s\S]*?\*\//g, '');
   const literal = [...code.matchAll(/(['`])((?:(?!\1)[^\\\n])*[áéíóúñ¿¡](?:(?!\1)[^\\\n])*)\1/g)].map((m) => m[2]).filter((x) => !/^\[i18n\]/.test(x));
   check(!literal.length, `main.js sin textos en español fuera de los diccionarios${literal.length ? ' — ' + literal.slice(0, 5).join(' | ') : ''}`);
-  check(/id="lang"/.test(html) && /data-i18n=/.test(html), 'selector de idioma y textos fijos traducibles en index.html');
+  check(/id: 'lang'/.test(js) && /data-i18n=/.test(html), 'selector de idioma (menú «Más») y textos fijos traducibles en index.html');
   // Ayuda ampliada (issue #4): cada ilustración es de un ajuste real, tiene
   // texto en todos los idiomas y no lleva colores sueltos (solo clases f-*).
   const keys = new Set(SCHEMA.flatMap((g) => g.items.map((i) => HELP_ALIAS[i.k] ?? i.k)));
