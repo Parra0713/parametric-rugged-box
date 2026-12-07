@@ -370,7 +370,7 @@ function inspectorHead(root) {
   head = el('div', { class: 'insp-head' },
     el('label', { class: 'searchbox' }, svgIcon('<circle cx="8.5" cy="8.5" r="5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="m12.3 12.3 4.2 4.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>'), search),
     el('div', { class: 'tabs', role: 'tablist' }));
-  root.append(head, el('div', { class: 'insp-body' }));
+  root.append(head, el('div', { class: 'insp-body scroll-edge' }));
   return head;
 }
 
@@ -1147,9 +1147,12 @@ function renderInfo() {
   const minBtn = el('button', { class: 'icon cardmin', 'aria-expanded': String(!ui.cardMin), title: t(ui.cardMin ? 'info.expand' : 'info.collapse'), 'aria-label': t(ui.cardMin ? 'info.expand' : 'info.collapse'),
     onclick: () => { ui.cardMin = !ui.cardMin; saveUi(); renderInfo(); $('#info .cardmin')?.focus(); } });
   minBtn.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 8 5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  // Avisos y sugerencias a la vista: una fila por tipo bajo el título (también
+  // con la tarjeta plegada); al pulsarla se baja hasta su recuadro, que destella.
+  const alerts = el('div', { class: 'alerts', role: 'group', 'aria-label': t('info.alertsLabel') });
   info.append(el('section', {},
     el('div', { class: 'cardhead' }, el('div', { class: 'headline' }, dims(I.L, I.W)), minBtn),
-    el('div', { class: 'small' }, t('info.usable', { base: mm(I.baseDepth), lid: mm(I.lidDepth) })),
+    el('div', { class: 'small' }, t('info.usable', { base: mm(I.baseDepth), lid: mm(I.lidDepth) })), alerts,
     el('div', { class: 'chips' },
       el('span', { class: 'chip ' + printChip[0] }, printChip[1]),
       el('span', { class: 'chip' }, t('info.plates', { n: nPl })),
@@ -1166,9 +1169,21 @@ function renderInfo() {
 
   /* --- Avisos y sugerencias: junto al resultado, sin interrumpir --- */
   const notes = el('section', { class: 'plainwrap' });
+  const alert = (cls, title, text, node) => {
+    const b = el('button', { class: 'alert ' + cls, title: text ? `${title}: ${text}` : title },
+      el('span', { class: 'adot', 'aria-hidden': 'true' }), el('strong', {}, title), text ? el('span', { class: 'atext' }, text) : '');
+    b.addEventListener('click', () => {
+      if (ui.cardMin) { ui.cardMin = false; saveUi(); renderInfo(); return $(`#info .callout[data-note="${node.dataset.note}"]`)?.scrollIntoView({ block: 'nearest' }); }
+      node.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      node.classList.remove('flash'); void node.offsetWidth; node.classList.add('flash');
+    });
+    alerts.append(b);
+  };
   if (D.warn.length) {
-    notes.append(el('div', { class: 'callout warn' }, el('h3', {}, t('info.warnTitle', { n: D.warn.length })),
-      el('ul', {}, D.warn.map((w) => el('li', {}, tm(w))))));
+    const box = el('div', { class: 'callout warn', 'data-note': 'warn' }, el('h3', {}, t('info.warnTitle', { n: D.warn.length })),
+      el('ul', {}, D.warn.map((w) => el('li', {}, tm(w)))));
+    notes.append(box);
+    alert('warn', t('info.alertWarn', { n: D.warn.length }), tm(D.warn[0]), box);
   }
   // Lo que hay que tener además de lo impreso (imanes, cordón, filamento).
   const extra = [];
@@ -1186,7 +1201,11 @@ function renderInfo() {
   if (D.cord) extra.push(t('info.extra.cord', { len: mm(D.cord.length) }));
   if (fl0.hinge) extra.push(t('info.extra.hinge', { n: fl0.hingeQty, len: mm(fl0.hinge) }));
   if (fl0.latch) extra.push(t('info.extra.latch', { n: fl0.latchQty, len: mm(fl0.latch) }));
-  if (extra.length) notes.append(el('div', { class: 'callout' }, el('h3', {}, t('info.extraTitle')), el('ul', {}, extra.map((x) => el('li', {}, x)))));
+  if (extra.length) {
+    const box = el('div', { class: 'callout', 'data-note': 'extra' }, el('h3', {}, t('info.extraTitle')), el('ul', {}, extra.map((x) => el('li', {}, x))));
+    notes.append(box);
+    alert('need', t('info.extraTitle'), extra[0], box);
+  }
 
   /* --- Modo ahorro --- */
   if (D.eco) {
@@ -1205,7 +1224,7 @@ function renderInfo() {
   /* --- Acciones sugeridas: imprimir plana --- */
   const o = state.opt;
   if (o && o.status === 'option') {
-    const box = el('div', { class: 'callout' }, el('h3', {}, t('info.flat.title')),
+    const box = el('div', { class: 'callout tip', 'data-note': 'flat' }, el('h3', {}, t('info.flat.title')),
       el('p', { class: 'small' }, t('info.flat.body')));
     o.alts.forEach((a, i) => {
       const btn = el('button', { class: i ? 'sm' : 'sm primary' }, t('ui.apply'));
@@ -1215,6 +1234,7 @@ function renderInfo() {
           el('div', { class: 'small' }, a.fit.mode === 'diagonal' ? t('info.flat.diagonal', { a: Math.round(a.fit.angle) }) : t('info.flat.fits'))), btn));
     });
     notes.append(box);
+    alert('tip', t('info.flat.title'), t('info.alertOptions', { n: o.alts.length }), box);
   }
   if (notes.children.length) info.append(notes);
 

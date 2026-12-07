@@ -77,6 +77,9 @@ para imprimir **sin soportes y sin tornillería**.
   y ábrela después, o copia un enlace.
 - Ayuda ilustrada y animada en los ajustes más confusos (el «?» junto a
   cada uno).
+- Interfaz al estilo de macOS: buscador de ajustes (Ctrl/⌘ K), marca y
+  restablecer por ajuste, deshacer con nombre, «Mis cajas», pantalla completa,
+  paneles de ancho ajustable y 23 impresoras con su icono.
 - Español, inglés y ruso (añadir otro idioma es sencillo), deshacer y rehacer,
   modo claro y oscuro, accesible con teclado.
 - Exporta STL por pieza o por placa y un `LEEME.txt` con los ajustes del
@@ -94,7 +97,7 @@ para imprimir **sin soportes y sin tornillería**.
 Abre **https://parra0713.github.io/parametric-rugged-box/?lang=es**. Nada se
 envía a ningún servidor: la caja se calcula en tu navegador y tus ajustes se
 guardan solo en él. El idioma sigue al de tu navegador; se cambia en la
-barra superior o con `?lang=es` / `?lang=en` / `?lang=ru`.
+menú «Más» o con `?lang=es` / `?lang=en` / `?lang=ru`.
 
 ### Sin conexión
 
@@ -125,10 +128,14 @@ npm run build    # genera dist/rugged-box.html
 4. **Mecánica**: tipo de sellado y robustez (automática por defecto).
 5. **Impresión**: tu cama y, una vez por impresora y material, el test de
    tolerancias.
-6. **Exportar todo**: abre las placas en tu slicer.
+6. **Exportar…**: revisa los archivos y abre las placas en tu slicer.
 
-El panel derecho resume cómo se imprimirá cada pieza, los avisos y lo que
-hace falta además de lo impreso (imanes, cordón, filamento para pasadores).
+La tarjeta de la derecha resume la caja. Bajo las medidas salen, de un
+vistazo, los avisos y las sugerencias (por ejemplo, cómo hacer que quepa
+plana) y lo que hace falta además de lo impreso (imanes, cordón, filamento
+para pasadores); al pulsar uno se abre su explicación. Debajo, un mosaico por
+cada sección de detalle: medidas para diseñar insertos, cama, mecánica,
+acabado, piezas y registro.
 
 ## Impresión
 

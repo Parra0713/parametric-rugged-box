@@ -138,12 +138,18 @@ primera.
   pórtico en U o una sola columna con brazo y la cama saliendo (cama móvil),
   unidad multicolor encima, doble boquilla, cabezales aparcados (cambiador de
   herramientas) y cama más o menos ancha según su tamaño; boquilla para la
-  personalizada.
+  personalizada. La lista se desvanece en el borde por el que hay más
+  contenido (borde de desplazamiento, como las listas de macOS/iOS 26) y su
+  barra es fina y discreta hasta pasar por encima: nunca un corte seco.
 - **Visor** (`.stage`): barra de vista flotante con iconos (abrir, espacio
   útil, corte, mostrar, colores, placas, vistas estándar y encuadrar),
   indicador de cálculo y notificaciones.
 - **Tarjeta de resultado** (`#info`, flota a la derecha del visor, que corre
-  su centro para no quedar debajo): resumen y avisos siempre; debajo, un
+  su centro para no quedar debajo): bajo las medidas, una fila por cada tipo
+  de aviso o sugerencia (ámbar = aviso, acento = sugerencia como «imprimir
+  plana», gris = lo que hay que tener además), con su primera línea; se ven
+  también con la tarjeta plegada y al pulsarlas se baja a su recuadro, que
+  destella. Luego el resumen y los recuadros completos; debajo, un
   índice de mosaicos con cada sección de detalle y su dato clave (medidas
   para diseñar insertos, cama, mecánica, acabado, piezas, registro…) que
   abre una a la vez.

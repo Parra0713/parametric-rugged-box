@@ -76,6 +76,9 @@ self-locking latches, a watertight gasket and compartments, ready to print
   it later, or copy a link to it.
 - Illustrated, animated help for the trickiest settings (the "?" next to
   them).
+- A macOS-style interface: settings search (Ctrl/⌘ K), a mark and reset for
+  each changed setting, undo that says what it undoes, "My boxes", full
+  screen, resizable panels and 23 printers, each with its own icon.
 - English, Spanish and Russian (more languages are easy to add), undo and redo,
   light and dark mode, full keyboard support.
 - Exports STL per part or per plate plus a `README.txt` with slicer
@@ -93,7 +96,7 @@ self-locking latches, a watertight gasket and compartments, ready to print
 Open **https://parra0713.github.io/parametric-rugged-box/**. Nothing is sent
 to any server: the box is computed in your browser and your settings are
 only stored there. The language follows your browser; you can change it
-in the top bar or with `?lang=en` / `?lang=es` / `?lang=ru`.
+in the "More" menu or with `?lang=en` / `?lang=es` / `?lang=ru`.
 
 ### Offline
 
@@ -124,10 +127,13 @@ npm run build    # builds dist/rugged-box.html
 4. **Mechanics**: seal type and size class (auto by default).
 5. **Printing**: your bed and, once per printer and filament, the tolerance
    test.
-6. **Export all**: open the plates in your slicer.
+6. **Export…**: check the files and open the plates in your slicer.
 
-The right panel sums up how each part will print, any warnings and what you
-need besides the printed parts (magnets, cord, filament for pins).
+The card on the right sums up the box. Right under the sizes you see, at a
+glance, any warnings and suggestions (for example, how to make it fit flat)
+and what you need besides the printed parts (magnets, cord, filament for
+pins); click one to open its explanation. Below, one tile per detail
+section: sizes for designing inserts, bed, mechanics, finish, parts and log.
 
 ## Printing
 

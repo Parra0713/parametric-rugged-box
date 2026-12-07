@@ -220,6 +220,21 @@ const looks = new Set([await iconOf('a1mini'), await iconOf('x1'), await iconOf(
 await page.evaluate(() => window.__rugged.setParam('bedPreset', 'ad5m'));
 check(looks.size === 5, 'cada familia de impresora tiene su icono (brazo, multicolor, doble boquilla, cambiador, cerrada)');
 check(iCore !== iBed && /A1|Adventurer/.test(await page.getAttribute('#params [data-tab="impresion"]', 'title')), 'el icono de «Impresión» es el de la impresora elegida (CoreXY o cama móvil)');
+{
+  // Avisos y sugerencias arriba de la tarjeta, visibles sin bajar.
+  const L0 = await P(page, 'innerL'), W0 = await P(page, 'innerW'), B0 = await P(page, 'bedPreset');
+  for (const [k, v] of [['bedPreset', 'a1mini'], ['innerL', 170], ['innerW', 120]]) await page.evaluate(([k, v]) => window.__rugged.setParam(k, v), [k, v]);
+  await idle(page);
+  await page.waitForSelector('#info .alert.tip', { timeout: 60000 }).catch(() => {});
+  const al = await page.evaluate(() => [...document.querySelectorAll('#info .alert')].map((b) => ({ c: b.className, y: b.getBoundingClientRect().bottom, h: innerHeight })));
+  check(al.some((a) => /tip/.test(a.c)) && al.every((a) => a.y < 300), `avisos y sugerencia «imprimir plana» arriba de la tarjeta (${al.length} filas: ${al.map((a) => a.c + "@" + Math.round(a.y)).join(", ")})`);
+  await page.locator('#info .alert.tip').click();
+  check(await page.waitForSelector('#info .callout.tip.flash', { timeout: 2000 }).then(() => true, () => false), 'al pulsar la fila se llega a su recuadro y destella');
+  for (const [k, v] of [['innerL', L0], ['innerW', W0], ['bedPreset', B0]]) await page.evaluate(([k, v]) => window.__rugged.setParam(k, v), [k, v]);
+  await idle(page);
+  const mask = await page.evaluate(() => getComputedStyle(document.querySelector('#params .insp-body')).maskImage);
+  check(/gradient/.test(mask), 'la lista de ajustes se desvanece en el borde al desplazar (sin corte seco)');
+}
 const nTiles = await page.locator('#info .tile').count();
 await page.locator('#info .tile[data-sec="inner"]').click();
 check(nTiles >= 5 && await page.isVisible('#info [data-fold="inner"] .kv') && await page.getAttribute('#info .tile[data-sec="inner"]', 'aria-expanded') === 'true', `el resumen enseña de un vistazo ${nTiles} secciones de detalle y abre la elegida`);
