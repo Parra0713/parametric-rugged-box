@@ -31,8 +31,14 @@ jobs:
           cp dist/rugged-box.html _site/index.html
           cp -r docs/*.png _site/ 2>/dev/null || true
       - uses: actions/configure-pages@v5
+      # Un nombre por intento: al relanzar una ejecución fallida («Re-run»)
+      # el artefacto del intento anterior sigue ahí y, con el mismo nombre,
+      # deploy-pages falla con «Multiple artifacts named github-pages».
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
+          name: github-pages-${{ github.run_attempt }}
       - id: deployment
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}
