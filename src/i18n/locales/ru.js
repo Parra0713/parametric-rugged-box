@@ -84,7 +84,7 @@ export default {
   'g.objects': 'Предметы',
   's.objects.contentFit': 'Размер коробки',
   's.objects.contentFit.o.auto': 'Подогнать под предметы',
-  's.objects.contentFit.o.manual': 'Взять размер со вкладки «Кейс»',
+  's.objects.contentFit.o.manual': 'Взять размер со вкладки «Коробка»',
   's.objects.objSpacing': 'Стенка между предметами',
   's.objects.objSpacing.hint': 'Толще стенки — жёстче вкладыш',
   's.objects.objRotateAllow': 'Разрешить поворот предметов',
