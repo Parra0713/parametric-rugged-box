@@ -1344,11 +1344,14 @@ function renderInfo() {
     log: `${(D.log || []).length} · ${VERSION}`,
   };
   const secs = [...more.children].filter((d) => d.matches('details.fold'));
+  const tileOf = new Map();
   for (const d of secs) {
     const tile = el('button', { class: 'tile', 'aria-expanded': String(d.open), 'data-sec': d.dataset.fold, onclick: () => {
       const open = !d.open;
-      for (const x of secs) x.open = x === d && open;
+      // El evento `toggle` llega después (asíncrono): el estado accesible se fija ya, en el mismo clic.
+      for (const x of secs) { x.open = x === d && open; tileOf.get(x).setAttribute('aria-expanded', String(x.open)); }
     } }, el('span', { class: 'tt' }, d.querySelector('summary').textContent), el('span', { class: 'tv' }, sub[d.dataset.fold] ?? ''));
+    tileOf.set(d, tile);
     d.addEventListener('toggle', () => tile.setAttribute('aria-expanded', String(d.open)));
     tiles.append(tile);
   }
