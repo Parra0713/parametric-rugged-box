@@ -162,9 +162,10 @@ button.linkbtn:hover { background: transparent; text-decoration: underline; }
 .searchbox .ico svg { width: 15px; height: 15px; }
 input.search { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--text); font: 13px var(--font); padding: 6px 0; outline: none; }
 input.search::placeholder { color: var(--text-2); }
-.tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; }
+/* Sin relleno lateral y con 1 px entre pestañas: las etiquetas largas (Mechanics, Механика) caben en 320 px. */
+.tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 1px; }
 .tabs button {
-  position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 2px 5px; min-height: 48px;
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 0 5px; min-height: 48px;
   background: transparent; color: var(--text-3); border-radius: var(--r-s); font-weight: 500;
 }
 .tabs button:hover { background: var(--fill); color: var(--text); }
