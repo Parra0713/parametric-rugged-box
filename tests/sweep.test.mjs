@@ -126,6 +126,8 @@ cases.push({ name: 'Gridfinity octógono pies + placa', p: { gfPlate: true, gfFe
 cases.push({ name: 'Gridfinity placa 4×2 columnas y filas', p: { gfPlate: true, gfCols: 4, gfRows: 2 } });
 cases.push({ name: 'Gridfinity placa 2×3 (gira) 3u', p: { gfPlate: true, gfCols: 2, gfRows: 3, gfUnits: 3 } });
 cases.push({ name: 'Gridfinity pies 3×2 columnas y filas', p: { gfFeet: true, gfCols: 3, gfRows: 2 } });
+cases.push({ name: 'Gridfinity pies + ahorro mínimo', p: { gfFeet: true, eco: true } });
+cases.push({ name: 'Gridfinity pies + ahorro octógono + placa', p: { gfFeet: true, gfPlate: true, eco: true, innerL: 200, innerW: 120, cornerCut: 25 } });
 cases.push({ name: 'Gridfinity pies 4×3 ahorro nervado', p: { gfFeet: true, gfCols: 4, gfRows: 3, eco: true, ecoDesign: 'rib' } });
 // Apilado Gridfinity: rejilla en la tapa, pies con ranuras en la base.
 cases.push({ name: 'apilado Gridfinity 3×2', p: { stackable: true, gfFeet: true, gfCols: 3, gfRows: 2 } });

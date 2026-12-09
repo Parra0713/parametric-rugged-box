@@ -21,7 +21,7 @@ import { M as Msg } from '../i18n/msg.js';
 export { contentModes };
 
 /** Versión de la aplicación (la misma que package.json; va en el LEEME y en el registro). */
-export const VERSION = '7.8.0';
+export const VERSION = '7.8.1';
 
 /* ------------------------------------------------------------------------ */
 /*  Valores por defecto                                                     */
@@ -986,7 +986,9 @@ export function derive(P) {
     const ok = (fc, ft) => samples.every(([x, y, nx, ny]) => {
       for (let d = 0; d <= fc + 1; d += 1) {
         const px = x + d * nx, py = y + d * ny, e = env(px, py);
-        if (e <= ft - minV) break;            // más adentro los pies quedan aún más cerca
+        // Sobre los pies (e = 0) el fondo es plano: vale el suelo pedido aunque
+        // sea fino (modo ahorro); los 1.2 mm solo cuentan donde el fondo sube.
+        if (e <= Math.max(0, ft - minV)) break;   // más adentro los pies quedan aún más cerca
         if (ft + Math.max(0, fc - edgeD(px, py)) - e < minV) return false;
       }
       return true;
