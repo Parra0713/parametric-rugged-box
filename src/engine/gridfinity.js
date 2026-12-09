@@ -70,31 +70,6 @@ export function gridfinityEnvelope(D, h) {
  * (crestas de 0.8 entre celdas). En las celdas del borde el hueco se abre por
  * el lado: los pies de la caja de arriba llegan recortados igual.
  */
-/**
- * Rectángulo de la caja metido `d` mm en los lados con reborde (D.gsRim) y
- * sin límite en los demás.
- */
-function rimRect(D, d) {
-  const r = D.gsRim.s, big = 1000, lim = (on, h) => (on ? h - d : big);
-  const x0 = -lim(r[0], D.Lo / 2), x1 = lim(r[1], D.Lo / 2), y0 = -lim(r[2], D.Wo / 2), y1 = lim(r[3], D.Wo / 2);
-  return poly([[x0, y0], [x1, y0], [x1, y1], [x0, y1]]);
-}
-
-/**
- * Zona permitida (sólido convexo) para los huecos de la rejilla o para los
- * pies de la base en los lados con reborde: una cara a 45° que en la base
- * llega a la pared a ras del fondo (z = 0) y entra hacia abajo; la de la
- * rejilla es la misma, con la caja de arriba asentada, más la holgura de
- * apilado. null si no hay reborde.
- */
-export function gsRimClip(D, which) {
-  if (!D.gfStack || !D.gsRim?.s.some(Boolean)) return null;
-  if (which === 'feet') return frustum(rimRect(D, D.gfH + 1), -D.gfH - 1, rimRect(D, -0.5), 0.5);
-  // Rejilla: z del fondo de la caja de arriba; a la altura z la cara está a (zf − z) − holgura de la pared.
-  const zf = D.Hb + D.Hl + D.gsSeat, za = D.Hb + D.Hl - 2, zb = zf + 2;
-  return frustum(rimRect(D, zf - za - D.sclr), za, rimRect(D, zf - zb - D.sclr), zb);
-}
-
 export function gridfinityTop(D) {
   const z0 = D.Hb + D.Hl, S = z0 + D.gsS, zg = z0 + D.gsH, seg = D.seg;
   const a = roundRect(36.3, 36.3, 1.15, seg), b = roundRect(37.7, 37.7, 1.85, seg), c = roundRect(42, 42, 4, seg);
@@ -105,18 +80,13 @@ export function gridfinityTop(D) {
     frustum(b, S - 2.15, c, S),
     prism(c, S - 0.01, S + 1),
   ]);
-  // Con reborde (una sola fila o columna) los huecos no llegan al borde.
-  const clip = gsRimClip(D, 'grid');
-  let holes = unionAll(D.gfFeetCells.map(([x, y]) => cell.translate([x, y, 0])));
-  if (clip) holes = holes.intersect(clip);
+  const holes = unionAll(D.gfFeetCells.map(([x, y]) => cell.translate([x, y, 0])));
   // Planta de la rejilla: su cara de abajo (más arriba los huecos solo
   // crecen). Si los huecos la parten (caja más estrecha que un hueco), solo
   // quedan los trozos con espigas (derive: D.gsPegs); las tiras de menos de
   // 2 líneas del borde no cuentan como unión ni se imprimen.
   const ar = roundRect(36.3, 36.3, 1.15, seg);
-  let aHoles = CS().union(D.gfFeetCells.map(([x, y]) => ar.translate([x, y])));
-  if (clip) aHoles = aHoles.intersect(rimRect(D, D.gsRim.w0));
-  let plan = rrOffset(D, D.t).subtract(aHoles);
+  let plan = rrOffset(D, D.t).subtract(CS().union(D.gfFeetCells.map(([x, y]) => ar.translate([x, y]))));
   if (D.gsPegs.length) {
     const m = D.lw, open = plan.offset(-m, 'Round', 2, seg).offset(m, 'Round', 2, seg);
     const dot = (p) => roundRect(0.2, 0.2, 0, 4).translate([p[0], p[1]]);
@@ -124,9 +94,10 @@ export function gridfinityTop(D) {
     plan = plan.intersect(CS().union(kept).offset(m + 0.01, 'Round', 2, seg));
   }
   let g = prism(plan, z0, zg).subtract(holes);
-  // Espigas con punta en chaflán (entran solas en su agujero).
-  const { d, h } = D.gsPeg, r = d / 2;
-  const peg = prism(circle(0, 0, r, seg), z0 - h + 0.4, z0 + 0.01).add(frustum(circle(0, 0, r - 0.4, seg), z0 - h, circle(0, 0, r, seg), z0 - h + 0.4));
-  if (D.gsPegs.length) g = g.add(unionAll(D.gsPegs.map(([x, y]) => peg.translate([x, y, 0]))));
+  // Espigas con punta en chaflán (entran solas en su agujero): Ø4, o Ø3 en
+  // los trozos estrechos ([x, y, 3]).
+  const pegOf = ({ d, h }) => { const r = d / 2; return prism(circle(0, 0, r, seg), z0 - h + 0.4, z0 + 0.01).add(frustum(circle(0, 0, r - 0.4, seg), z0 - h, circle(0, 0, r, seg), z0 - h + 0.4)); };
+  const peg = pegOf(D.gsPeg), pegS = D.gsPegs.some((p) => p[2]) ? pegOf(D.gsPegS) : null;
+  if (D.gsPegs.length) g = g.add(unionAll(D.gsPegs.map(([x, y, s]) => (s ? pegS : peg).translate([x, y, 0]))));
   return g;
 }

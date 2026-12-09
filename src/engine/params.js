@@ -21,7 +21,7 @@ import { M as Msg } from '../i18n/msg.js';
 export { contentModes };
 
 /** Versión de la aplicación (la misma que package.json; va en el LEEME y en el registro). */
-export const VERSION = '7.8.2';
+export const VERSION = '7.8.3';
 
 /* ------------------------------------------------------------------------ */
 /*  Valores por defecto                                                     */
@@ -836,6 +836,8 @@ export function derive(P) {
   // de la tapa (holgura del pasador impreso + compensación de agujero
   // vertical); el techo deja ≥ 1 mm bajo cada agujero.
   D.gsPeg = { d: 4, h: 1.4, hole: r2(4 + 2 * D.clr + D.holeComp), depth: 1.6 };
+  // Espiga pequeña (Ø3): para los trozos estrechos de una rejilla partida.
+  D.gsPegS = { d: 3, h: 1.4, hole: r2(3 + 2 * D.clr + D.holeComp), depth: 1.6 };
   if (gfStackWant && D.topT < D.gsPeg.depth + 1) {
     const from = D.topT;
     D.topT = r2(Math.ceil((D.gsPeg.depth + 1) / lh - 1e-6) * lh);
@@ -907,16 +909,6 @@ export function derive(P) {
     D.gsS = r2(D.gbH + 0.65);
     D.gsH = r2(D.gsS - 0.4);
     D.gsSeat = r2(D.gsS - 0.22);
-    // Reborde: con una sola fila (o columna) los huecos cruzan la tapa de lado
-    // a lado y en ese eje nada sujetaría la caja de arriba. En esos lados los
-    // pies de la base se recortan con una cara a 45° (de la pared, a ras del
-    // fondo, hacia dentro: sin repisa volando) y la rejilla lleva un reborde
-    // en cuña con la misma cara, a la holgura de apilado: guía y sujeta como
-    // el chaflán de un hueco. En una placa base estándar los pies siguen
-    // entrando. Ancho del reborde en la cara de la tapa: gsSeat − holgura.
-    // Orden: [−X, +X, −Y, +Y].
-    const F0 = D.gfFoot;
-    D.gsRim = { w0: r2(D.gsSeat - D.sclr), s: [F0.nx === 1, F0.nx === 1, F0.ny === 1, F0.ny === 1] };
     // Puntos de anclaje: espigas bajo la rejilla (pieza aparte, impresa boca
     // abajo: apuntan hacia arriba) que entran en agujeros ciegos de la cara de
     // la tapa. Van en lo macizo de la rejilla (fuera de los huecos), lo más
@@ -958,9 +950,7 @@ export function derive(P) {
     const nx = Math.ceil((D.Lo / 2 + 2 - x0) / st) + 1, ny = Math.ceil((D.Wo / 2 + 2 - y0) / st) + 1;
     const rc = D.ri + D.t, hl = D.Li / 2 - D.ri, hw = D.Wi / 2 - D.ri, hm = (1.15 + m) ** 2;
     const shr = rect ? null : octagonPts(D.Li - 2 * D.ri, D.Wi - 2 * D.ri, Math.max(0, D.cham - D.ri * (2 - Math.SQRT2)));
-    const [rxn, rxp, ryn, ryp] = D.gsRim.s, rw0 = D.gsRim.w0;
-    const hx0 = rxn ? -D.Lo / 2 + rw0 : -Infinity, hx1 = rxp ? D.Lo / 2 - rw0 : Infinity;
-    const hy0 = ryn ? -D.Wo / 2 + rw0 : -Infinity, hy1 = ryp ? D.Wo / 2 - rw0 : Infinity;
+    const edgeS = D.gsPegS.hole / 2 + 2.1, clearS = 18.15 + D.gsPegS.d / 2 + 0.8;
     const lab = new Int32Array(nx * ny), cand = new Uint8Array(nx * ny);
     for (let a = 0; a < nx; a++) {
       const x = x0 + a * st;
@@ -968,38 +958,40 @@ export function derive(P) {
         const y = y0 + b * st;
         const dOut = rect ? Math.hypot(Math.max(Math.abs(x) - hl, 0), Math.max(Math.abs(y) - hw, 0)) : distConvex(shr, x, y);
         if (dOut > rc - m) continue;
-        if (x >= hx0 - m && x <= hx1 + m && y >= hy0 - m && y <= hy1 + m
-          && around(x, y, (dx, dy) => Math.max(dx - 17, 0) ** 2 + Math.max(dy - 17, 0) ** 2 <= hm)) continue;
+        if (around(x, y, (dx, dy) => Math.max(dx - 17, 0) ** 2 + Math.max(dy - 17, 0) ** 2 <= hm)) continue;
         lab[a * ny + b] = -1;
         // Sitio para una espiga redonda (mismos puntos que la cuadrícula de 0.5).
-        if (inOutl(x, y, edge) && !hitCell(x, y, clear, clear)) cand[a * ny + b] = 1;
+        // Sitio para una espiga (1 = Ø4, 2 = Ø3; mismos puntos que la cuadrícula de 0.5).
+        if (inOutl(x, y, edge) && !hitCell(x, y, clear, clear)) cand[a * ny + b] |= 1;
+        if (inOutl(x, y, edgeS) && !hitCell(x, y, clearS, clearS)) cand[a * ny + b] |= 2;
       }
     }
     const pieces = [];
     for (let k = 0; k < lab.length; k++) {
       if (lab[k] !== -1) continue;
-      const q = [k], own = [];
+      const q = [k], own = [], ownS = [];
       let sx = 0, sy = 0, n = 0;
       lab[k] = pieces.length + 1;
       while (q.length) {
         const c = q.pop(), a = Math.floor(c / ny), b = c % ny;
         sx += a; sy += b; n++;
-        if (cand[c]) own.push(c);
+        if (cand[c] & 1) own.push(c);
+        if (cand[c] & 2) ownS.push(c);
         for (const e of [c - ny, c + ny, b > 0 ? c - 1 : -1, b < ny - 1 ? c + 1 : -1]) {
           if (e < 0 || e >= lab.length || lab[e] !== -1) continue;
           lab[e] = lab[k]; q.push(e);
         }
       }
-      own.sort((u, v) => u - v);             // mismo orden que la búsqueda por columnas
-      pieces.push({ cx: x0 + (sx / n) * st, cy: y0 + (sy / n) * st, cand: own.map((c) => [x0 + Math.floor(c / ny) * st, y0 + (c % ny) * st]) });
+      const xy = (list) => list.sort((u, v) => u - v).map((c) => [x0 + Math.floor(c / ny) * st, y0 + (c % ny) * st]);   // orden de la búsqueda por columnas
+      pieces.push({ cand: xy(own), candS: xy(ownS) });
     }
     // Espigas de cada trozo: una hacia cada esquina. Un trozo con UNA sola
-    // espiga giraría sobre ella: lleva dos más juntas (un agujero, su chaflán
-    // y 1.2 mm entre ellas; en una barra de 20 mm entre dos huecos, a 11 mm:
-    // gira < 3° con la holgura). Una espiga hexagonal no sirve: el agujero
-    // (Ø4 + holgura) es más ancho que las esquinas del hexágono de 4 mm.
-    // Un trozo sin sitio para dos (tiras finas del borde) se descarta.
-    const sMin = D.gsPeg.hole + 0.8 + 1.2;
+    // espiga giraría sobre ella: lleva dos de Ø3 más juntas (un agujero, su
+    // chaflán y 1.2 mm entre ellas; en una barra de 20 mm entre dos huecos,
+    // a ~12 mm: gira < 3° con la holgura). Una espiga hexagonal no sirve: con
+    // la holgura del agujero, sus esquinas no tocan y gira libre. Un trozo
+    // sin sitio para dos (tiras finas del borde) se descarta.
+    const sMin = D.gsPegS.hole + 0.8 + 1.2;
     const pegs = [];
     let nPieces = 0;
     for (const pc of pieces) {
@@ -1009,17 +1001,20 @@ export function derive(P) {
         for (const c of pc.cand) { const v = sx * c[0] + sy * c[1]; if (v > bv) { bv = v; best = c; } }
         if (best && own.every(([x, y]) => Math.hypot(x - best[0], y - best[1]) > 15)) own.push(best);
       }
-      if (own.length === 1) {
-        // Dos espigas: la pareja más separada de los extremos del trozo.
+      if (own.length < 2 && pc.candS.length) {
+        // Dos espigas Ø3 ([x, y, 3]): la pareja más separada de los extremos del trozo.
+        // Extremos a lo largo de cada eje, centrados en el otro (pareja alineada).
+        const n = pc.candS.length, mx = pc.candS.reduce((t, c) => t + c[0], 0) / n, my = pc.candS.reduce((t, c) => t + c[1], 0) / n;
         const ext = [];
-        for (const [sx, sy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) {
+        for (const [sx, sy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
           let best = null, bv = -Infinity;
-          for (const c of pc.cand) { const v = sx * c[0] + sy * c[1]; if (v > bv) { bv = v; best = c; } }
+          for (const c of pc.candS) { const v = sx * c[0] + sy * c[1] - 1e-3 * Math.abs(sx ? c[1] - my : c[0] - mx); if (v > bv) { bv = v; best = c; } }
           ext.push(best);
         }
         let pair = null, pd = sMin;
         for (const u of ext) for (const v of ext) { const d = Math.hypot(u[0] - v[0], u[1] - v[1]); if (d >= pd) { pd = d; pair = [u, v]; } }
-        own.splice(0, 1, ...(pair || []));
+        own.length = 0;
+        if (pair) own.push([...pair[0], 3], [...pair[1], 3]);
       }
       if (own.length < 2) continue;
       nPieces++;

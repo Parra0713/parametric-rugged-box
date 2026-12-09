@@ -20,7 +20,7 @@ import { rrOffset, grooveCut, tongues, gasket, stackLines, ring } from './seal.j
 import { hinges, knuckleSpans } from './hinge.js';
 import { latches } from './latch.js';
 import { printedPin, filamentCap, filamentLength } from './pins.js';
-import { gridfinityFeet, gridfinityEnvelope, gridfinityTop, gsRimClip } from './gridfinity.js';
+import { gridfinityFeet, gridfinityEnvelope, gridfinityTop } from './gridfinity.js';
 import { lidRelief, patternArea, stackRibSection } from './pattern.js';
 import { baseInsert, lidInsert } from './insert.js';
 import { orgMech, orgPanel, orgCavity } from './organizer.js';
@@ -284,11 +284,7 @@ function buildBase(D, P, H, L, report) {
   if (D.gfFeet) {
     // La rejilla de pies cubre la huella de la caja entera: los pies del borde
     // se recortan por la cara de la pared (lo que queda sigue en su hueco).
-    // Con apilado de una sola fila, además, cara a 45° frente al reborde de la rejilla.
-    let feet = gridfinityFeet(D).intersect(prism(rr(D.t), -D.gfH - 1, 0.01));
-    const clip = gsRimClip(D, 'feet');
-    if (clip) feet = feet.intersect(clip);
-    body = body.add(feet);
+    body = body.add(gridfinityFeet(D).intersect(prism(rr(D.t), -D.gfH - 1, 0.01)));
   }
   return body;
 }
@@ -404,7 +400,7 @@ function buildLid(D, P, H, L, svg, report) {
   // se reutiliza entre reconstrucciones si no cambian.
   const rk = memoKey('rel', D.Li, D.Wi, D.ri, D.cham, D.t, D.seg, D.Hb, D.Hl, D.pd, D.stack, D.maxBridge, D.pattern, D.relief,
     D.stack ? [D.db, D.hs, D.fwT, D.frameIn, D.rw, D.stackRibs] : null,
-    D.gfStack ? [D.gsPegs, D.gsPeg] : null,
+    D.gfStack ? [D.gsPegs, D.gsPeg, D.gsPegS] : null,
     ['patternSize', 'patternRib', 'patternMargin', 'stripeAngle', 'patternSeed'].map((k) => P[k]), svg);
   const rm = memoSolid(rk, () => {
     const r = lidRelief(D, P, svg);

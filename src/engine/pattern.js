@@ -322,10 +322,12 @@ export function lidRelief(D, P, svg) {
   if (D.gfStack) {
     // Apilado Gridfinity: la rejilla es una pieza aparte (gridfinity.js). La
     // tapa solo lleva los agujeros ciegos de sus espigas, con boca en chaflán.
-    const zTop = D.Hb + D.Hl, { hole, depth } = D.gsPeg, r = hole / 2;
-    const h1 = prism(circle(0, 0, r, D.seg), zTop - depth, zTop + 1).add(frustum(circle(0, 0, r, D.seg), zTop - 0.4, circle(0, 0, r + 0.4, D.seg), zTop + 0.01));
+    // Ø4, o Ø3 en los trozos estrechos de una rejilla partida ([x, y, 3]).
+    const zTop = D.Hb + D.Hl;
+    const holeOf = ({ hole, depth }) => { const r = hole / 2; return prism(circle(0, 0, r, D.seg), zTop - depth, zTop + 1).add(frustum(circle(0, 0, r, D.seg), zTop - 0.4, circle(0, 0, r + 0.4, D.seg), zTop + 0.01)); };
+    const h1 = holeOf(D.gsPeg), h1s = D.gsPegs.some((p) => p[2]) ? holeOf(D.gsPegS) : null;
     if (P.pattern !== 'smooth' || logo) warn.push(Msg('warn.stackNoPattern'));
-    return { cut: D.gsPegs.length ? unionAll(D.gsPegs.map(([x, y]) => h1.translate([x, y, 0]))) : null, add: null, warn };
+    return { cut: D.gsPegs.length ? unionAll(D.gsPegs.map(([x, y, s]) => (s ? h1s : h1).translate([x, y, 0]))) : null, add: null, warn };
   }
 
   if (D.stack) {

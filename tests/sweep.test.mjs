@@ -286,7 +286,13 @@ for (const c of cases) {
     const v0 = base.translate([0, 0, zTop]).intersect(top).volume();
     const vx = base.translate([0.6, 0, zTop]).intersect(top).volume();
     const vy = base.translate([0, 0.6, zTop]).intersect(top).volume();
-    check(v0 < 0.05 && vx > 1 && vy > 1, `apilado: asienta (${v0.toFixed(2)}) y bloquea X (${vx.toFixed(0)}) e Y (${vy.toFixed(0)})`);
+    // Gridfinity con la tapa más estrecha que el fondo de un hueco (36.3): los
+    // huecos la cruzan de lado a lado y en ese eje nada sujeta la caja de
+    // arriba (así se queda: un reborde haría la rejilla incompatible con otros
+    // accesorios Gridfinity). Se exige el otro eje.
+    const openX = D.gfStack && D.Lo <= 36.3 + 2 * D.lw, openY = D.gfStack && D.Wo <= 36.3 + 2 * D.lw;
+    check(v0 < 0.05 && (vx > 1 || openX) && (vy > 1 || openY) && !(openX && openY),
+      `apilado: asienta (${v0.toFixed(2)}) y bloquea X (${openX ? 'libre: tapa más estrecha que el hueco' : vx.toFixed(0)}) e Y (${openY ? 'libre: tapa más estrecha que el hueco' : vy.toFixed(0)})`);
     if (D.gfStack) {
       check(!!grid, 'apilado Gridfinity: rejilla de la tapa como pieza aparte');
       if (grid) {

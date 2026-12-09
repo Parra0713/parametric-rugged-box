@@ -345,16 +345,16 @@ registro interno del motor) y `logs/sweep-latest.json` (resumen). **Ejecuta
   cada celda entera (lo comprueba el barrido). En la vista va con la tapa
   (viewer.js) y en el grupo de color de la tapa. Sin celdas de pies no apila
   (`warn.gfStackNone`).
-  **Trozos y reborde**: `derive` busca en qué trozos queda la planta de la
-  rejilla (cara de abajo, huecos de 36.3; cuellos de < 2 líneas no unen) y
-  pone ≥ 2 espigas por trozo (una sola dejaría girarlo; una espiga hexagonal
-  de 4 mm gira libre en su agujero con holgura). Los trozos sin sitio para dos
-  se descartan (`gridfinityTop` los quita); sin ninguno, sin rejilla
-  (`warn.gfStackNarrow`). `D.gsPieces` = trozos. Con una sola fila o columna
-  (`D.gsRim`) los huecos cruzarían la tapa: en esos lados los pies se recortan
-  con una cara a 45° que llega a la pared a ras del fondo y la rejilla lleva
-  un reborde en cuña con la misma cara a `sclr` (`gsRimClip`): la caja de
-  arriba queda sujeta en los dos ejes.
+  **Trozos**: con una sola fila o columna la tapa es más estrecha que un
+  hueco y los huecos parten la rejilla. `derive` busca los trozos (planta de
+  la cara de abajo, huecos de 36.3; cuellos de < 2 líneas no unen) y da a
+  cada uno ≥ 2 espigas: las Ø4 de siempre o, en un trozo estrecho, dos Ø3
+  alineadas (`D.gsPegS`, entrada `[x, y, 3]`). Una sola espiga lo dejaría
+  girar, y una hexagonal de 4 mm gira libre en su agujero con holgura. Los
+  trozos sin sitio para dos se descartan (`gridfinityTop` los quita); sin
+  ninguno, sin rejilla (`warn.gfStackNarrow`). `D.gsPieces` = trozos. En el eje
+  estrecho nada sujeta la caja de arriba: se acepta (un reborde la haría
+  incompatible con otros accesorios Gridfinity; probado en 7.8.2 y retirado).
 - **Nervios de apilado** (`stackRibs`): `D.stackRibs.mode` 'lines' |
   'pattern'. `stackRibSection(D, P)` (pattern.js) da la MISMA sección a la
   tapa (nervios) y a la base de encima (ranuras = nervios + (gwS − rw)/2;
