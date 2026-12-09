@@ -85,6 +85,7 @@ const FEATURES = [
   ['pasadores impresos', { pinMode: 'printed', latchPinMode: 'printed' }, { draft: 180, lid: 150, preview: 800 }],
   ['Gridfinity', { gfPlate: true, innerL: 168.5, innerW: 84.5 }, { draft: 250, lid: 150, preview: 1000 }],
   ['Gridfinity pies + placa 4u', { gfPlate: true, gfFeet: true, gfUnits: 4, innerL: 168.5, innerW: 84.5 }, { draft: 300, lid: 150, preview: 1200 }],
+  ['apilado Gridfinity 3×2', { stackable: true, gfFeet: true, gfCols: 3, gfRows: 2 }, { draft: 300, lid: 200, preview: 1300 }],
   ['apilable con nervios hexagonales', { stackable: true, stackRibs: 'pattern', pattern: 'hex' }, { draft: 300, lid: 250, preview: 1300 }],
   ['inserto en blanco + tapa', { insertMode: 'blank', lidMode: 'blank' }, { draft: 200, lid: 160, preview: 900 }],
   ['inserto con alojamiento', { ...CRIMP, lidMode: 'off' }, { draft: 250, lid: 160, preview: 1500 }],

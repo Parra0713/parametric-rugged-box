@@ -663,6 +663,21 @@ function contentChanged(force) {
 }
 
 /**
+ * Apilado Gridfinity: apilable con pies Gridfinity ⇔ «Nervios de apilado» =
+ * Gridfinity. Elegirlo en el menú enciende los pies (para elegir columnas y
+ * filas); encender los pies (o apilable con pies) lo elige; volver a otros
+ * nervios quita los pies y apagar los pies vuelve a los nervios rectos.
+ * Va en el mismo paso de deshacer que el cambio que lo provoca.
+ */
+function linkGfStack(k) {
+  const P = state.P, set = (kk, v) => { if (P[kk] !== v) { P[kk] = v; controls[kk]?.set(v); } };
+  if (k === 'stackRibs') { if (P.stackable) set('gfFeet', P.stackRibs === 'gridfinity'); }
+  else if (k === 'gfFeet') { if (P.stackable) set('stackRibs', P.gfFeet ? 'gridfinity' : P.stackRibs === 'gridfinity' ? 'lines' : P.stackRibs); }
+  else if (k === 'stackable' && P.stackable && P.gfFeet) set('stackRibs', 'gridfinity');
+  else if (k === 'stackable' && P.stackable && P.stackRibs === 'gridfinity') set('gfFeet', true);
+}
+
+/**
  * Columnas y filas Gridfinity fijan el interior (gfGridSize, con la pared del
  * modo ahorro si está activo): se copia a `innerL`/`innerW` para que el
  * acomodo, el logo y el resto vean la misma caja que el motor. ¿Cambió algo?
@@ -782,6 +797,7 @@ function setParam(k, v) {
     state.P.bedPreset = 'custom';
     controls.bedPreset?.set('custom');
   }
+  linkGfStack(k);
   const resized = syncGfGrid();
   if (PACK_KEYS.has(k) || (state.P.contentFit === 'manual' && (resized || k === 'innerL' || k === 'innerW'))) {
     runPack();

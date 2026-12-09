@@ -15,7 +15,7 @@
  * Todo se trabaja en 2D (CrossSection) y se extruye una única vez: es la
  * forma más barata de generar cientos de celdas.
  */
-import { CS, poly, prism, frustum, unionAll } from './geo.js';
+import { CS, poly, prism, frustum, unionAll, roundRect } from './geo.js';
 import { rrOffset, stackLines } from './seal.js';
 import { M as Msg } from '../i18n/msg.js';
 
@@ -318,6 +318,33 @@ export function lidRelief(D, P, svg) {
   const warn = [];
   const zTop = D.Hb + D.Hl;
   let logo = logoSection(svg);
+
+  if (D.gfStack) {
+    // Apilado Gridfinity: la cara de la tapa es una placa base. Bloque de gsH
+    // sobre toda la cara (impresa boca abajo, todo apoya en la cama: nada de
+    // techos fuera de los huecos) con un hueco estándar por cada celda de los
+    // pies (mismo perfil que la placa interior), boca de 42 mm a gsS y 0.65 de
+    // holgura bajo el pie. Dentro, nervios de toda la altura: el fondo del
+    // hueco es un techo y solo puentea entre ellos (≤ 0.8·maxBridge); los pies
+    // de la caja de arriba llevan las ranuras que los abrazan.
+    const z0 = zTop, S = zTop + D.gsS, zg = zTop + D.gsH, seg = D.seg;
+    const a = roundRect(36.3, 36.3, 1.15, seg), b = roundRect(37.7, 37.7, 1.85, seg), c = roundRect(42, 42, 4, seg);
+    const cell = unionAll([
+      prism(a, z0, S - 4.65 + 0.01),
+      frustum(a, S - 4.65, b, S - 3.95),
+      prism(b, S - 3.95, S - 2.15),
+      frustum(b, S - 2.15, c, S),
+      prism(c, S - 0.01, S + 1),
+    ]);
+    const holes = unionAll(D.gfFeetCells.map(([x, y]) => cell.translate([x, y, 0])));
+    const block = prism(rrOffset(D, D.t - 0.5), z0 - 0.01, zg);    // cara superior de la tapa (bisel de 0.5)
+    const lines = stackLines(D, D.rw, 400);
+    const ribs = lines ? prism(lines, z0 - 0.02, zg).intersect(holes) : null;
+    if (P.pattern !== 'smooth' || logo) warn.push(Msg('warn.stackNoPattern'));
+    let add = block.subtract(holes);
+    if (ribs) add = add.add(ribs);
+    return { cut: null, add, warn };
+  }
 
   if (D.stack) {
     // Interfaz de apilado: marco con cara exterior a 45° (continúa el bisel

@@ -21,7 +21,7 @@ import { M as Msg } from '../i18n/msg.js';
 export { contentModes };
 
 /** Versión de la aplicación (la misma que package.json; va en el LEEME y en el registro). */
-export const VERSION = '7.6.0';
+export const VERSION = '7.7.0';
 
 /* ------------------------------------------------------------------------ */
 /*  Valores por defecto                                                     */
@@ -83,7 +83,7 @@ export const DEFAULTS = {
   gfCols: 0,            // columnas Gridfinity a lo largo (0 = las que quepan en el largo elegido)
   gfRows: 0,            // filas Gridfinity a lo ancho (0 = las que quepan en el ancho elegido)
   stackable: false,     // apilable: la base de una encaja sobre la tapa de otra
-  stackRibs: 'lines',   // nervios de apilado: 'lines' (rectos) | 'pattern' (el patrón de la tapa)
+  stackRibs: 'lines',   // nervios de apilado: 'lines' (rectos) | 'pattern' (el patrón de la tapa) | 'gridfinity' (rejilla Gridfinity en la tapa, pies en la base)
 
   // --- Tapa artística ---
   pattern: 'hex',       // 'smooth' | 'hex' | 'stripes' | 'cross' | 'circuit' | 'radial'
@@ -240,6 +240,9 @@ export function migrate(saved) {
   if (s.lidMode === undefined && (s.lidOrg || s.insertLid)) s.lidMode = s.lidOrg ? 'org' : 'blank';
   delete s.lidOrg; delete s.insertLid;
   delete s.innerH; delete s.lidFrac;
+  // v7.7: apilable + pies Gridfinity = apilado Gridfinity (antes los pies se omitían).
+  if (s.stackable && s.gfFeet) s.stackRibs = 'gridfinity';
+  else if (s.stackable && s.stackRibs === 'gridfinity') s.gfFeet = true;
   return s;
 }
 
@@ -337,8 +340,8 @@ export const SCHEMA = [
   { tab: 'caja', id: 'stack', group: 'Apilado y Gridfinity', gridfinity: true, items: [
     { k: 'stackable', label: 'Apilable', type: 'toggle', hint: 'La base encaja sobre la tapa de otra caja igual' },
     { k: 'stackRibs', label: 'Nervios de apilado', type: 'select', when: (P) => !!P.stackable, options: [
-      ['lines', 'Rectos (la tapa queda lisa)'], ['pattern', 'Con el patrón de la tapa']],
-      hint: 'Con el patrón, la tapa conserva el diseño elegido en la pestaña Tapa' },
+      ['lines', 'Rectos (la tapa queda lisa)'], ['pattern', 'Con el patrón de la tapa'], ['gridfinity', 'Gridfinity (pies en la base)']],
+      hint: 'Con el patrón, la tapa conserva el diseño elegido en la pestaña Tapa. Gridfinity: rejilla de 42 mm en la tapa y pies en la base' },
     { k: 'gfPlate', label: 'Placa Gridfinity interior', type: 'toggle', hint: 'Bins Gridfinity dentro de la base' },
     { k: 'gfUnits', label: 'Altura para bins (0 = libre)', type: 'range', min: 0, max: 20, step: 1, unit: 'u', when: (P) => !!P.gfPlate,
       hint: 'Unidades de 7 mm: la base se ajusta para que el bin quepa justo' },
@@ -347,7 +350,7 @@ export const SCHEMA = [
       hint: 'Celdas de 42 mm: el largo interior se ajusta solo' },
     { k: 'gfRows', label: 'Filas (a lo ancho, 0 = libre)', type: 'range', min: 0, max: 9, step: 1, unit: '', when: (P) => !!gfGridOn(P),
       hint: 'Celdas de 42 mm: el ancho interior se ajusta solo' },
-    { k: 'gfFeet', label: 'Pies Gridfinity', type: 'toggle', when: (P) => !P.stackable, hint: 'La caja se sujeta en una placa base Gridfinity' },
+    { k: 'gfFeet', label: 'Pies Gridfinity', type: 'toggle', hint: 'La caja se sujeta en una placa base Gridfinity; con apilable, apila sobre la rejilla de la tapa' },
   ]},
 
   /* ---------------- Contenido ---------------- */
@@ -782,7 +785,12 @@ export function derive(P) {
   D.pattern = P.pattern;
   D.relief = P.relief;
   D.pd = P.patternDepth;
-  D.stack = !!P.stackable;
+  // Apilado Gridfinity: apilable + pies Gridfinity (o elegido en «Nervios de
+  // apilado»). La tapa lleva una rejilla Gridfinity y la caja de arriba apila
+  // con sus pies; el apilado clásico (marco + pie con ranuras) no se usa.
+  const gfStackWant = gfStackOn(P);
+  D.stack = !!P.stackable && !gfStackWant;
+  if (gfStackWant) D.pattern = 'smooth';         // la cara de la tapa es la rejilla
   D.hs = 2.0;                        // altura del marco de apilado
   D.sclr = r2(clamp(P.stackClr ?? 0.3, 0.1, 0.8));   // holgura de apilado (calibrable)
   D.db = 1.6;                        // bisel de 45° del borde superior de la tapa (bajo zTop)
@@ -818,7 +826,7 @@ export function derive(P) {
   // Nervios de apilado: rectos o el patrón de la tapa (ver stackRibSection).
   const ribMode = D.stack && P.stackRibs === 'pattern' && P.pattern !== 'smooth' ? 'pattern' : 'lines';
   D.stackRibs = { xs: [], ys: [], mode: ribMode, w: ribMode === 'pattern' ? r2(Math.max(D.rw, P.patternRib)) : D.rw };
-  const engr = !D.stack && P.relief === 'engrave' && P.pattern !== 'smooth';
+  const engr = !D.stack && P.relief === 'engrave' && D.pattern !== 'smooth';
   // Grabado: bajo cada celda queda una piel de 1.2 mm (modo ahorro: el
   // mínimo de 2 líneas, 0.9 mm, en capas enteras; la tapa queda como una
   // placa con retícula de nervios, más rígida que una lisa del mismo peso).
@@ -833,7 +841,6 @@ export function derive(P) {
   const gw = gfWant(P);
   D.gfH = 4.75;                      // altura de los pies
   D.gbH = 4.65;                      // altura de la placa base interior
-  if (gw.feet && D.stack) warn.push(Msg('warn.stackVsFeet'));
   const gfGrid = (feet) => {
     // Pies: N celdas de la placa base caben con N·42 − 0.4 por fuera (un bin mide N·42 − 0.5).
     const fx = feet ? 0.4 : 0;
@@ -850,7 +857,7 @@ export function derive(P) {
     }
     return { nx, ny, cells };
   };
-  const gFeet = gw.feet && !D.stack ? gfGrid(true) : null;
+  const gFeet = (gw.feet || gfStackWant) && !D.stack ? gfGrid(true) : null;
   const gPlate = gw.plate ? gfGrid(false) : null;
   for (const [g, where] of [[gFeet, 'feet'], [gPlate, 'plate']]) {
     if (!g) continue;
@@ -863,6 +870,29 @@ export function derive(P) {
   D.gfNx = D.gfPlate ? gPlate.nx : 0;
   D.gfNy = D.gfPlate ? gPlate.ny : 0;
   D.gfCells = D.gfPlate ? gPlate.cells : [];
+  // Apilado Gridfinity: rejilla de huecos sobre la tapa en las celdas de los pies.
+  D.gfStack = gfStackWant && D.gfFeet;
+  if (gfStackWant && !D.gfFeet) warn.push(Msg('warn.gfStackNone'));
+  if (D.gfStack) {
+    // Hueco estándar (perfil de la placa base, 4.65) con la boca de 42 mm a gsS
+    // sobre la cara de la tapa y 0.65 de holgura bajo el pie; la rejilla se
+    // corta 0.4 por arriba (crestas de 0.8 entre celdas: la tapa se imprime
+    // apoyada en ellas). El pie asienta con la caja a gsSeat: 0.25 bajo la
+    // boca, como en una placa base (los dos chaflanes del pie tocan los del
+    // hueco), + 0.03 por el facetado de los radios; ningún pie toca el fondo.
+    D.gsS = r2(D.gbH + 0.65);
+    D.gsH = r2(D.gsS - 0.4);
+    D.gsSeat = r2(D.gsS - 0.22);
+    // Nervios dentro de cada hueco (impresa boca abajo, el fondo es un techo):
+    // paralelos al lado largo, mismos en cada fila de celdas, puentes ≤ 0.8·maxBridge.
+    const fw = 36.3;
+    const nr = Math.max(1, Math.ceil(fw / (0.8 * D.maxBridge + D.rw)) - 1);
+    const rows = [...new Set(D.gfFeetCells.map(([, y]) => y))];
+    D.stackRibs.ys = rows.flatMap((cy) => Array.from({ length: nr }, (_, i) => r2(cy - fw / 2 + (fw * (i + 1)) / (nr + 1))));
+    D.stackRibs.xs = [];
+    D.stackRibs.pitch = r2(fw / (nr + 1));
+    D.stackRibs.mode = 'gridfinity';
+  }
   D.floorTop = r2(D.floor + (D.gfPlate ? D.gbH : 0) + (D.stack ? D.hf : 0));   // suelo útil
   // Pies: fuera de la rejilla el fondo sube a 45° desde los pies (envolvente
   // que crece en cuadrado). El chaflán interior crece lo justo para que el
@@ -1132,7 +1162,7 @@ export function derive(P) {
   const extW = r2(D.ya + D.rk + D.sh + 1.2);
   D.outerL = D.rot90 ? extW : extL;
   D.outerW = D.rot90 ? extL : extW;
-  D.outerH = r2(D.z0 + D.Hb + D.Hl + (D.stack ? D.hs : D.relief === 'emboss' ? D.pd : 0));
+  D.outerH = r2(D.z0 + D.Hb + D.Hl + (D.stack ? D.hs : D.gfStack ? D.gsH : D.relief === 'emboss' ? D.pd : 0));
 
   /* ---- Medidas para diseñar insertos (orientación del usuario) ---- */
   D.inner = {
@@ -1201,10 +1231,17 @@ export function gfGridSize(P) {
   const side = (n) => (n < 1 ? null : r2(on === 'plate' ? n * 42 + 0.5 : n * 42 - 0.4 - 2 * t));
   return { L: side(cols), W: side(rows), cols, rows, on };
 }
+/**
+ * ¿Apila con Gridfinity? Apilable con pies Gridfinity (se pone solo) o con
+ * «Nervios de apilado» = Gridfinity (la interfaz enciende entonces los pies).
+ */
+export function gfStackOn(P) {
+  return !!P.stackable && (gfWant(P).feet || P.stackRibs === 'gridfinity');
+}
 /** Qué rejilla fijan columnas y filas: 'plate' (placa interior), 'feet' (solo pies) o null. */
 export function gfGridOn(P) {
   const w = gfWant(P);
-  return w.plate ? 'plate' : w.feet && !P.stackable ? 'feet' : null;
+  return w.plate ? 'plate' : w.feet || gfStackOn(P) ? 'feet' : null;
 }
 export function gfWant(P) {
   const g = P.gridfinity;

@@ -126,6 +126,12 @@ cases.push({ name: 'Gridfinity placa 4×2 columnas y filas', p: { gfPlate: true,
 cases.push({ name: 'Gridfinity placa 2×3 (gira) 3u', p: { gfPlate: true, gfCols: 2, gfRows: 3, gfUnits: 3 } });
 cases.push({ name: 'Gridfinity pies 3×2 columnas y filas', p: { gfFeet: true, gfCols: 3, gfRows: 2 } });
 cases.push({ name: 'Gridfinity pies 4×3 ahorro nervado', p: { gfFeet: true, gfCols: 4, gfRows: 3, eco: true, ecoDesign: 'rib' } });
+// Apilado Gridfinity: rejilla en la tapa, pies con ranuras en la base.
+cases.push({ name: 'apilado Gridfinity 3×2', p: { stackable: true, gfFeet: true, gfCols: 3, gfRows: 2 } });
+cases.push({ name: 'apilado Gridfinity elegido en el menú', p: { stackable: true, stackRibs: 'gridfinity', innerL: 160, innerW: 110 } });
+cases.push({ name: 'apilado Gridfinity octógono', p: { stackable: true, gfFeet: true, innerL: 200, innerW: 120, cornerCut: 25 } });
+cases.push({ name: 'apilado Gridfinity + placa interior 3u', p: { stackable: true, gfFeet: true, gfPlate: true, gfUnits: 3, gfCols: 4, gfRows: 2 } });
+cases.push({ name: 'apilado Gridfinity ahorro nervado 4×3', p: { stackable: true, gfFeet: true, gfCols: 4, gfRows: 3, eco: true, ecoDesign: 'rib', cornerRibs: true } });
 cases.push({ name: 'ahorro apilable + laberinto + Gridfinity', p: { stackable: true, sealMode: 'labyrinth', gfPlate: true, innerL: 168.5, innerW: 84.5, eco: true } });
 cases.push({ name: 'ahorro organizador herramienta + inserto', p: { innerL: 200, innerW: 100, baseDepth: 30, bandProud: 2.4, lidMode: 'org', orgCols: 6, orgRows: 3, orgMinL: 33, orgMinW: 32, orgDepth: 26, insertMode: 'blank', eco: true } });
 // Modo ahorro nervado (piel de 3 líneas + nervios verticales): mismos criterios.
@@ -247,9 +253,9 @@ for (const c of cases) {
     check(area < 20, `${pt.name}: voladizo sin soporte restante ${area.toFixed(0)} mm²`);
   }
 
-  // Apilable.
-  if (D.stack) {
-    const zTop = D.Hb + D.Hl;
+  // Apilable (clásico o Gridfinity: la caja de arriba asienta sobre sus pies).
+  if (D.stack || D.gfStack) {
+    const zTop = D.Hb + D.Hl + (D.gfStack ? D.gsSeat : 0);
     const v0 = base.translate([0, 0, zTop]).intersect(lid).volume();
     const vx = base.translate([0.6, 0, zTop]).intersect(lid).volume();
     const vy = base.translate([0, 0.6, zTop]).intersect(lid).volume();

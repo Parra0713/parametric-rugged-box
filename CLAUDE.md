@@ -318,6 +318,18 @@ registro interno del motor) y `logs/sweep-latest.json` (resumen). **Ejecuta
   acomodo y logo vean la misma caja; con la rejilla fijada, Largo/Ancho se
   ocultan. Los pies cuentan N celdas desde `Lo + 0.4 ≥ N·42` (un bin mide
   N·42 − 0.5).
+- **Apilado Gridfinity** (`gfStackOn(P)`: apilable + pies, o `stackRibs:
+  'gridfinity'`; `migrate` y `linkGfStack` en main.js mantienen las dos cosas
+  a la par): `D.gfStack`, con `D.stack = false` (ni marco ni pie clásico).
+  La tapa lleva en `lidRelief` un bloque de `gsH` sobre toda su cara con un
+  hueco estándar por celda de los pies (perfil de la placa interior, boca a
+  `gsS`, 0.65 de holgura bajo el pie) y nervios de toda la altura dentro de
+  cada hueco (`D.stackRibs.ys` por fila de celdas, puentes ≤ 0.8·maxBridge:
+  impresa boca abajo el fondo del hueco es un techo). Los pies de la base
+  llevan ranuras (`gwS`) para esos nervios; su perfil exterior no cambia
+  (encajan en cualquier placa base). La caja de arriba asienta a `gsSeat`
+  sobre la cara de la tapa (0.25 bajo la boca + 0.03 por el facetado). Sin
+  celdas de pies no apila (`warn.gfStackNone`).
 - **Nervios de apilado** (`stackRibs`): `D.stackRibs.mode` 'lines' |
   'pattern'. `stackRibSection(D, P)` (pattern.js) da la MISMA sección a la
   tapa (nervios) y a la base de encima (ranuras = nervios + (gwS − rw)/2;

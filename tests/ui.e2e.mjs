@@ -249,6 +249,20 @@ check(iCore !== iBed && /A1|Adventurer/.test(await page.getAttribute('#params [d
   for (let i = 0; i < 3; i++) await page.evaluate(() => window.__rugged.undo());
   await idle(page);
   check(!(await P(page, 'gfPlate')) && (await P(page, 'gfCols')) === 0, 'deshacer devuelve la caja sin Gridfinity');
+  // Apilado Gridfinity: elegirlo enciende los pies; pies + apilable lo eligen solo.
+  await page.evaluate(() => { window.__rugged.setParam('stackable', true); window.__rugged.setParam('stackRibs', 'gridfinity'); });
+  const byMenu = { feet: await P(page, 'gfFeet'), cols: await visible(page, 'Columnas (a lo largo') };
+  await page.evaluate(() => window.__rugged.setParam('stackRibs', 'lines'));
+  const off = await P(page, 'gfFeet');
+  await page.evaluate(() => window.__rugged.setParam('gfFeet', true));
+  const auto = await P(page, 'stackRibs');
+  await idle(page);
+  const gs = await page.evaluate(() => { const D = window.__rugged.state.result.D; return { gf: D.gfStack, stack: D.stack, cells: D.gfFeetCells.length }; });
+  check(byMenu.feet === true && byMenu.cols && off === false && auto === 'gridfinity' && gs.gf && !gs.stack && gs.cells > 0,
+    `apilado Gridfinity: el menú enciende los pies y pies + apilable lo eligen solo (${gs.cells} celdas en la tapa)`);
+  for (let i = 0; i < 4; i++) await page.evaluate(() => window.__rugged.undo());
+  await idle(page);
+  check(!(await P(page, 'stackable')) && !(await P(page, 'gfFeet')), 'deshacer devuelve la caja sin apilar');
 }
 const nTiles = await page.locator('#info .tile').count();
 await page.locator('#info .tile[data-sec="inner"]').click();

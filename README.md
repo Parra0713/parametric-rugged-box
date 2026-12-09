@@ -41,7 +41,8 @@ self-locking latches, a watertight gasket and compartments, ready to print
   ribs or the lid pattern itself as the stacking ribs) and **Gridfinity**
   compatible: baseplate inside, feet underneath or both, with the height
   sized for bins of N units and the size set in **columns and rows** of
-  cells (the box follows).
+  cells (the box follows). Stackable with Gridfinity feet: the lid gets a
+  42 mm grid and the box above stacks on its feet.
 - Plain, hexagon, stripes, cross-braced or sci-fi lid, plus **your own SVG
   logo**, engraved or embossed.
 - **Material saver** with a ribbed design that keeps the stiffness.

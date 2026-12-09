@@ -41,7 +41,8 @@ para imprimir **sin soportes y sin tornillería**.
   (nervios rectos o el propio patrón de la tapa como nervios) y compatible
   con **Gridfinity**: placa base interior, pies o las dos cosas, con la
   altura justa para bins de N unidades y el tamaño en **columnas y filas**
-  de celdas (la caja se ajusta sola).
+  de celdas (la caja se ajusta sola). Apilable con pies Gridfinity: la tapa
+  lleva una rejilla de 42 mm y la caja de arriba apila sobre sus pies.
 - Tapa lisa, hexagonal, estriada, reforzada o sci-fi, y **tu logo en SVG**,
   grabado o en relieve.
 - **Modo ahorro de material** con diseño nervado que conserva la rigidez.

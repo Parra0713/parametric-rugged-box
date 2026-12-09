@@ -281,7 +281,17 @@ function buildBase(D, P, H, L, report) {
     } else slots = stackLines(D, D.gwS, 400)?.intersect(rr(D.sFoot + 1));
     if (slots) body = body.subtract(prism(slots, -1, D.hf));
   }
-  if (D.gfFeet) body = body.add(gridfinityFeet(D));
+  if (D.gfFeet) {
+    let feet = gridfinityFeet(D);
+    // Apilado Gridfinity: ranuras en los pies para los nervios de los huecos
+    // de la tapa de abajo (nervio + 0.5 por lado). El perfil exterior de cada
+    // pie no cambia: sigue encajando en cualquier placa base Gridfinity.
+    if (D.gfStack) {
+      const slots = stackLines(D, D.gwS, 400);
+      if (slots) feet = feet.subtract(prism(slots, -D.gfH - 1, 0));
+    }
+    body = body.add(feet);
+  }
   return body;
 }
 
@@ -355,11 +365,12 @@ function buildLid(D, P, H, L, svg, report) {
   // superior. Apilable: la tapa apoya en el marco de apilado y su cara
   // superior (rr(t − ce)) empieza a `hs` de la cama; el nervio debe bajar en
   // chaflán hasta ese contorno o queda en ménsula a 90°.
-  const cr = D.stack ? F - (t - ce) : 0.5;
+  // Apilado Gridfinity: igual, la tapa apoya en la rejilla (contorno rr(t − ce)).
+  const cr = D.stack || D.gfStack ? F - (t - ce) : 0.5;
   let ribBump = null;
   if (D.ribs) {
     let bump = unionAll([prism(rr(F), zB, zT - cr), frustum(rr(F), zT - cr, rr(F - cr), zT)])
-      .intersect(prism(cornerZones(D).subtract(rr(D.stack ? Math.max(0.05, t - ce - 0.3) : t - 0.3)), zB - 1, zT + 1));
+      .intersect(prism(cornerZones(D).subtract(rr(D.stack || D.gfStack ? Math.max(0.05, t - ce - 0.3) : t - 0.3)), zB - 1, zT + 1));
     for (const z of grooves) bump = bump.subtract(vGroove(D, F, z));
     core = core.add(bump);
     ribBump = bump;
@@ -396,6 +407,7 @@ function buildLid(D, P, H, L, svg, report) {
   // se reutiliza entre reconstrucciones si no cambian.
   const rk = memoKey('rel', D.Li, D.Wi, D.ri, D.cham, D.t, D.seg, D.Hb, D.Hl, D.pd, D.stack, D.maxBridge, D.pattern, D.relief,
     D.stack ? [D.db, D.hs, D.fwT, D.frameIn, D.rw, D.stackRibs] : null,
+    D.gfStack ? [D.gfFeetCells, D.gsS, D.gsH, D.rw, D.stackRibs] : null,
     ['patternSize', 'patternRib', 'patternMargin', 'stripeAngle', 'patternSeed'].map((k) => P[k]), svg);
   const rm = memoSolid(rk, () => {
     const r = lidRelief(D, P, svg);
@@ -409,7 +421,7 @@ function buildLid(D, P, H, L, svg, report) {
   // llega a la cara superior fuera del área del patrón (margen, bisel, nervios
   // de esquina y de pared) sube también `pd`: si no, el contorno entero queda
   // en ménsula a 90° a `pd` de la cama.
-  if (rel.add && !D.stack) {
+  if (rel.add && !D.stack && !D.gfStack) {
     const edge = core.slice(zT - 0.02).subtract(patternArea(D, P));
     if (!edge.isEmpty()) lid = lid.add(prism(edge, zT - 0.01, zT + D.pd));
   }
@@ -862,7 +874,7 @@ export function build(P, svg, opt = {}) {
         const { lid, warn } = buildLid(D, P, H, L, svg, rep);
         report.push(...rep);
         D.warn.push(...warn);
-        const extra = D.stack ? D.hs : D.relief === 'emboss' && (D.pattern !== 'smooth' || svg) ? D.pd : 0;
+        const extra = D.stack ? D.hs : D.gfStack ? D.gsH : D.relief === 'emboss' && (D.pattern !== 'smooth' || svg) ? D.pd : 0;
         lp = part('lid', 'Tapa', lid, {
           print: lidFlip(D, extra), instances: [T(0, 0, z0)], qty: 1, material: 'PETG / PLA / ASA',
         }, normals);
