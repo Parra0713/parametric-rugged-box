@@ -80,6 +80,8 @@ export const DEFAULTS = {
   gfPlate: false,       // placa base Gridfinity dentro (bins dentro); combinable con los pies
   gfUnits: 0,           // altura interior para bins de N unidades de 7 mm (0 = la de los ajustes)
   gfLip: true,          // los bins llevan labio de apilado (+4.4 mm)
+  gfCols: 0,            // columnas Gridfinity a lo largo (0 = las que quepan en el largo elegido)
+  gfRows: 0,            // filas Gridfinity a lo ancho (0 = las que quepan en el ancho elegido)
   stackable: false,     // apilable: la base de una encaja sobre la tapa de otra
   stackRibs: 'lines',   // nervios de apilado: 'lines' (rectos) | 'pattern' (el patrón de la tapa)
 
@@ -309,8 +311,8 @@ const anyOrgCover = (P) => { const m = contentModes(P); return (m.base === 'org'
 export const SCHEMA = [
   /* ---------------- Caja ---------------- */
   { tab: 'caja', id: 'size', group: 'Medidas interiores', items: [
-    { k: 'innerL', label: 'Largo', type: 'range', min: 20, max: 400, step: 0.5, unit: 'mm', hint: 'Espacio útil, sin paredes' },
-    { k: 'innerW', label: 'Ancho', type: 'range', min: 20, max: 400, step: 0.5, unit: 'mm' },
+    { k: 'innerL', label: 'Largo', type: 'range', min: 20, max: 400, step: 0.5, unit: 'mm', hint: 'Espacio útil, sin paredes', when: (P) => !(gfGridOn(P) && P.gfCols > 0) },
+    { k: 'innerW', label: 'Ancho', type: 'range', min: 20, max: 400, step: 0.5, unit: 'mm', when: (P) => !(gfGridOn(P) && P.gfRows > 0) },
     { k: 'baseDepth', label: 'Profundidad de la base', type: 'range', min: 5, max: 250, step: 0.5, unit: 'mm', when: (P) => !(P.gfPlate && P.gfUnits > 0) },
     { k: 'lidDepth', label: 'Profundidad de la tapa', type: 'range', min: 0, max: 120, step: 0.5, unit: 'mm' },
     { k: 'lidMin', label: 'Tapa lo más plana posible', type: 'toggle', hint: 'Para objetos que quedan a ras del borde' },
@@ -341,6 +343,10 @@ export const SCHEMA = [
     { k: 'gfUnits', label: 'Altura para bins (0 = libre)', type: 'range', min: 0, max: 20, step: 1, unit: 'u', when: (P) => !!P.gfPlate,
       hint: 'Unidades de 7 mm: la base se ajusta para que el bin quepa justo' },
     { k: 'gfLip', label: 'Bins con labio de apilado', type: 'toggle', adv: true, when: (P) => !!P.gfPlate && P.gfUnits > 0 },
+    { k: 'gfCols', label: 'Columnas (a lo largo, 0 = libre)', type: 'range', min: 0, max: 9, step: 1, unit: '', when: (P) => !!gfGridOn(P),
+      hint: 'Celdas de 42 mm: el largo interior se ajusta solo' },
+    { k: 'gfRows', label: 'Filas (a lo ancho, 0 = libre)', type: 'range', min: 0, max: 9, step: 1, unit: '', when: (P) => !!gfGridOn(P),
+      hint: 'Celdas de 42 mm: el ancho interior se ajusta solo' },
     { k: 'gfFeet', label: 'Pies Gridfinity', type: 'toggle', when: (P) => !P.stackable, hint: 'La caja se sujeta en una placa base Gridfinity' },
   ]},
 
@@ -544,6 +550,15 @@ export function derive(P) {
   const D = { warn, snapped: [] };
   D.eco = !!P._eco;
   D.ecoChanges = [...(P._ecoChanges || [])];
+  // Columnas y filas Gridfinity fijan el interior (la interfaz ya lo sincroniza
+  // en P; aquí se aplica igual para que el motor y las pruebas den lo mismo).
+  const gs = gfGridSize(P);
+  if (gs) {
+    for (const [k, v, n, msg] of [['innerL', gs.L, gs.cols, 'snap.gfCols'], ['innerW', gs.W, gs.rows, 'snap.gfRows']]) {
+      if (v != null && Math.abs(v - P[k]) > 1e-6) D.snapped.push(Msg(msg, { from: r2(P[k]), to: v, n }));
+    }
+    P = { ...P, innerL: gs.L ?? P.innerL, innerW: gs.W ?? P.innerW };
+  }
 
   /* ---- Ajuste a la impresora (frente 2 contra la línea de contracción) ---- */
   // Paredes = número entero de líneas de extrusión: el slicer las imprime
@@ -820,7 +835,9 @@ export function derive(P) {
   D.gbH = 4.65;                      // altura de la placa base interior
   if (gw.feet && D.stack) warn.push(Msg('warn.stackVsFeet'));
   const gfGrid = (feet) => {
-    const nx = Math.floor((feet ? D.Lo : D.Li) / 42 + 1e-6), ny = Math.floor((feet ? D.Wo : D.Wi) / 42 + 1e-6);
+    // Pies: N celdas de la placa base caben con N·42 − 0.4 por fuera (un bin mide N·42 − 0.5).
+    const fx = feet ? 0.4 : 0;
+    const nx = Math.floor(((feet ? D.Lo : D.Li) + fx) / 42 + 1e-6), ny = Math.floor(((feet ? D.Wo : D.Wi) + fx) / 42 + 1e-6);
     if (nx < 1 || ny < 1) return { nx, ny, cells: [], small: true };
     // Celdas que caben enteras dentro del contorno (rectángulo u octógono).
     const outl = feet ? octagonPts(D.Lo, D.Wo, D.cham ? D.cham + D.t * (Math.SQRT2 - 1) : 0) : D.innerOutline;
@@ -1167,6 +1184,28 @@ export function octagonPts(L, W, c) {
 }
 
 /** Qué Gridfinity se pide (admite el selector antiguo `gridfinity`). */
+/**
+ * Interior que fijan columnas y filas Gridfinity, o null. Con la placa interior
+ * cada lado es N·42 + 0.5 (celdas enteras con 0.25 de holgura); solo con pies,
+ * el exterior ocupa N celdas de una placa base (N·42 − 0.4: lo de un bin, 42·N − 0.5,
+ * más 0.1 de margen para que la celda entre entera; pared ajustada a
+ * líneas). Columnas = a lo largo (innerL), filas = a lo ancho (innerW).
+ * `P` ya con el modo ahorro aplicado (su pared es la que cuenta).
+ */
+export function gfGridSize(P) {
+  const on = gfGridOn(P);
+  const cols = Math.round(P.gfCols || 0), rows = Math.round(P.gfRows || 0);
+  if (!on || (cols < 1 && rows < 1)) return null;
+  const lw = P.lineWidth || 0.45;
+  const t = r2(P.snapToPrinter ? Math.max(3, Math.round(P.wall / lw)) * lw : P.wall);
+  const side = (n) => (n < 1 ? null : r2(on === 'plate' ? n * 42 + 0.5 : n * 42 - 0.4 - 2 * t));
+  return { L: side(cols), W: side(rows), cols, rows, on };
+}
+/** Qué rejilla fijan columnas y filas: 'plate' (placa interior), 'feet' (solo pies) o null. */
+export function gfGridOn(P) {
+  const w = gfWant(P);
+  return w.plate ? 'plate' : w.feet && !P.stackable ? 'feet' : null;
+}
 export function gfWant(P) {
   const g = P.gridfinity;
   return { feet: !!P.gfFeet || g === 'feet' || g === 'both' || g === true, plate: !!P.gfPlate || g === 'baseplate' || g === 'both' };

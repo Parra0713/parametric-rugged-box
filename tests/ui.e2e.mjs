@@ -235,6 +235,21 @@ check(iCore !== iBed && /A1|Adventurer/.test(await page.getAttribute('#params [d
   const mask = await page.evaluate(() => getComputedStyle(document.querySelector('#params .insp-body')).maskImage);
   check(/gradient/.test(mask), 'la lista de ajustes se desvanece en el borde al desplazar (sin corte seco)');
 }
+{
+  // Gridfinity: columnas y filas solo con la rejilla activa; fijan el interior.
+  await tab(page, 'caja');
+  const hidden0 = !(await visible(page, 'Columnas (a lo largo'));
+  await page.evaluate(() => window.__rugged.setParam('gfPlate', true));
+  const shown = await visible(page, 'Columnas (a lo largo') && await visible(page, 'Filas (a lo ancho');
+  await page.evaluate(() => { window.__rugged.setParam('gfCols', 3); window.__rugged.setParam('gfRows', 2); });
+  await idle(page);
+  const g = await page.evaluate(() => { const { P, result: { D } } = window.__rugged.state; return { L: P.innerL, W: P.innerW, cells: D.gfCells.length }; });
+  check(hidden0 && shown && g.L === 126.5 && g.W === 84.5 && g.cells === 6 && !(await visible(page, 'Largo')),
+    `Gridfinity 3 × 2: interior ${g.L} × ${g.W} mm con ${g.cells} celdas; el largo y el ancho los fija la rejilla`);
+  for (let i = 0; i < 3; i++) await page.evaluate(() => window.__rugged.undo());
+  await idle(page);
+  check(!(await P(page, 'gfPlate')) && (await P(page, 'gfCols')) === 0, 'deshacer devuelve la caja sin Gridfinity');
+}
 const nTiles = await page.locator('#info .tile').count();
 await page.locator('#info .tile[data-sec="inner"]').click();
 check(nTiles >= 5 && await page.isVisible('#info [data-fold="inner"] .kv') && await page.getAttribute('#info .tile[data-sec="inner"]', 'aria-expanded') === 'true', `el resumen enseña de un vistazo ${nTiles} secciones de detalle y abre la elegida`);

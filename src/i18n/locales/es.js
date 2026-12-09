@@ -423,6 +423,8 @@ export default {
   'snap.value': (p, h) => `${h.tm(p.what)} ${h.n(p.from)} → ${h.mm(p.to)}`,
   'snap.orgLength': (p, h) => `interior ${h.n(p.from)} → ${h.mm(p.to)} de largo para ${p.n} columnas en ${h.tm(p.where)}`,
   'snap.orgWidth': (p, h) => `interior ${h.n(p.from)} → ${h.mm(p.to)} de ancho para ${p.n} filas en ${h.tm(p.where)}`,
+  'snap.gfCols': (p, h) => `largo interior ${h.n(p.from)} → ${h.mm(p.to)} para ${p.n} ${p.n === 1 ? 'columna' : 'columnas'} Gridfinity`,
+  'snap.gfRows': (p, h) => `ancho interior ${h.n(p.from)} → ${h.mm(p.to)} para ${p.n} ${p.n === 1 ? 'fila' : 'filas'} Gridfinity`,
   'snap.gfHeight': (p, h) => `fondo de la base ${h.n(p.from)} → ${h.mm(p.to)} para bins de ${p.u}u`,
   'snap.gfFloor': (p, h) => `suelo ${h.n(p.from)} → ${h.mm(p.to)} para que el fondo apoye en los pies Gridfinity`,
   'snap.orgDepth': (p, h) => `fondo de ${h.tm(p.where)} ${h.n(p.from)} → ${h.mm(p.to)} para los compartimentos`,

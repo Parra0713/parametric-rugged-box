@@ -40,7 +40,8 @@ para imprimir **sin soportes y sin tornillería**.
 - Esquinas redondeadas u **octogonales**, nervios de esquina, **apilable**
   (nervios rectos o el propio patrón de la tapa como nervios) y compatible
   con **Gridfinity**: placa base interior, pies o las dos cosas, con la
-  altura justa para bins de N unidades.
+  altura justa para bins de N unidades y el tamaño en **columnas y filas**
+  de celdas (la caja se ajusta sola).
 - Tapa lisa, hexagonal, estriada, reforzada o sci-fi, y **tu logo en SVG**,
   grabado o en relieve.
 - **Modo ahorro de material** con diseño nervado que conserva la rigidez.

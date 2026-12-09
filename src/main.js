@@ -3,7 +3,7 @@
  * objetos con acomodo automático), comunicación con el motor, panel de
  * resultados y exportación.
  */
-import { DEFAULTS, SCHEMA, TABS, BED_PRESETS, VERSION, migrate, contentModes } from './engine/params.js';
+import { DEFAULTS, SCHEMA, TABS, BED_PRESETS, VERSION, migrate, contentModes, ecoParams, gfGridSize, gfGridOn } from './engine/params.js';
 import { EngineClient } from './engineClient.js';
 import { Viewer, partGroup } from './viewer.js';
 import { BASE_COLORS, PALETTE, parseColors, serializeColors, colorOf, paletteKey, normHex } from './colors.js';
@@ -45,6 +45,10 @@ function loadParams() {
   saved = migrate(saved);
   const P = { ...DEFAULTS };
   for (const k of Object.keys(DEFAULTS)) if (k in saved) P[k] = saved[k];
+  // Columnas y filas Gridfinity mandan sobre el largo y el ancho guardados.
+  const g = gfGridSize(ecoParams(P));
+  if (g?.L != null) P.innerL = g.L;
+  if (g?.W != null) P.innerW = g.W;
   return P;
 }
 
@@ -447,7 +451,8 @@ function buildParams() {
 function appendSpecial(card, g) {
   if (g.content) card.append(contentControl());
   if (g.svg) card.append(svgControl());
-  if (g.gridfinity) card.append(gridfinitySnap());
+  // Con columnas y filas elegidas el interior ya va en celdas enteras.
+  if (g.gridfinity && !(gfGridOn(state.P) && state.P.gfCols > 0 && state.P.gfRows > 0)) card.append(gridfinitySnap());
   if (g.calib) card.append(calibControl());
 }
 /** Marca de «cambiado» de cada ajuste a la vista y punto de las pestañas (sin repintar). */
@@ -657,20 +662,33 @@ function contentChanged(force) {
   setParam('innerL', state.P.innerL);
 }
 
-/** Botón: ajusta el interior a un número entero de celdas Gridfinity (+0.5 mm). */
+/**
+ * Columnas y filas Gridfinity fijan el interior (gfGridSize, con la pared del
+ * modo ahorro si está activo): se copia a `innerL`/`innerW` para que el
+ * acomodo, el logo y el resto vean la misma caja que el motor. ¿Cambió algo?
+ */
+function syncGfGrid() {
+  const g = gfGridSize(ecoParams(state.P));
+  let changed = false;
+  if (g) for (const [k, v] of [['innerL', g.L], ['innerW', g.W]]) {
+    if (v == null || state.P[k] === v) continue;
+    state.P[k] = v; controls[k]?.set(v); changed = true;
+  }
+  return changed;
+}
+
+/** Botón: pasa el interior a columnas y filas Gridfinity enteras (las más cercanas). */
 function gridfinitySnap() {
   const b = el('button', { class: 'sm' }, t('content.gridfinitySnap'));
   b.addEventListener('click', () => {
     remember();
-    for (const k of ['innerL', 'innerW']) {
-      const n = Math.max(1, Math.round((state.P[k] - 0.5) / 42));
-      state.P[k] = n * 42 + 0.5;
-      controls[k]?.set(state.P[k]);
-    }
     // Sin nada de Gridfinity elegido, lo natural es la placa interior.
     if (!state.P.gfPlate && !state.P.gfFeet) state.P.gfPlate = true;
-    setParam('gfPlate', state.P.gfPlate);
-    controls.gfPlate?.set(state.P.gfPlate);
+    const plate = gfGridOn(state.P) === 'plate';
+    for (const [k, n] of [['gfCols', 'innerL'], ['gfRows', 'innerW']]) {
+      if (!(state.P[k] > 0)) state.P[k] = Math.min(9, Math.max(1, Math.round((state.P[n] - (plate ? 0.5 : 0)) / 42)));
+    }
+    setParam('gfCols', state.P.gfCols);
   });
   return b;
 }
@@ -764,7 +782,8 @@ function setParam(k, v) {
     state.P.bedPreset = 'custom';
     controls.bedPreset?.set('custom');
   }
-  if (PACK_KEYS.has(k) || (state.P.contentFit === 'manual' && (k === 'innerL' || k === 'innerW'))) {
+  const resized = syncGfGrid();
+  if (PACK_KEYS.has(k) || (state.P.contentFit === 'manual' && (resized || k === 'innerL' || k === 'innerW'))) {
     runPack();
     const pi = $('#packInfo');
     if (pi) pi.textContent = packText();
@@ -1897,6 +1916,7 @@ async function importConfig(file) {
   };
   remember();
   state.P = P;
+  syncGfGrid();
   applyProfile();                       // las tolerancias siguen siendo las de la impresora
   if (own) setContent(objects, logo);
   buildParams(); runPack(true); schedule(); persistSoon();

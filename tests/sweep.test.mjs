@@ -121,6 +121,11 @@ cases.push({ name: 'Gridfinity pies nervado', p: { gfFeet: true, innerL: 168.5, 
 cases.push({ name: 'Gridfinity pies octógono', p: { gfFeet: true, innerL: 200, innerW: 120, cornerCut: 25 } });
 cases.push({ name: 'Gridfinity pies + placa 3u', p: { gfPlate: true, gfFeet: true, gfUnits: 3, innerL: 168.5, innerW: 84.5 } });
 cases.push({ name: 'Gridfinity octógono pies + placa', p: { gfPlate: true, gfFeet: true, innerL: 200, innerW: 120, cornerCut: 25 } });
+// Columnas y filas Gridfinity: el interior (placa) o el exterior (solo pies) va en celdas enteras.
+cases.push({ name: 'Gridfinity placa 4×2 columnas y filas', p: { gfPlate: true, gfCols: 4, gfRows: 2 } });
+cases.push({ name: 'Gridfinity placa 2×3 (gira) 3u', p: { gfPlate: true, gfCols: 2, gfRows: 3, gfUnits: 3 } });
+cases.push({ name: 'Gridfinity pies 3×2 columnas y filas', p: { gfFeet: true, gfCols: 3, gfRows: 2 } });
+cases.push({ name: 'Gridfinity pies 4×3 ahorro nervado', p: { gfFeet: true, gfCols: 4, gfRows: 3, eco: true, ecoDesign: 'rib' } });
 cases.push({ name: 'ahorro apilable + laberinto + Gridfinity', p: { stackable: true, sealMode: 'labyrinth', gfPlate: true, innerL: 168.5, innerW: 84.5, eco: true } });
 cases.push({ name: 'ahorro organizador herramienta + inserto', p: { innerL: 200, innerW: 100, baseDepth: 30, bandProud: 2.4, lidMode: 'org', orgCols: 6, orgRows: 3, orgMinL: 33, orgMinW: 32, orgDepth: 26, insertMode: 'blank', eco: true } });
 // Modo ahorro nervado (piel de 3 líneas + nervios verticales): mismos criterios.
@@ -195,6 +200,14 @@ for (const c of cases) {
   // Los tramos centrales de una junta dividida son dos tiras rectas (una por lado).
   for (const p of r.parts) check(p.status === 'NoError' && p.components <= (p.id === 'gasket' ? 2 : 1), `${p.name}: ${p.status}, ${p.components} sólido(s)`);
   check(r.D.hinge.kl >= 4 && r.D.latchW >= 6, `mecánica mínima: nudillo ${r.D.hinge.kl}, cierre ${r.D.latchW}`);
+  // Columnas y filas Gridfinity: exactamente esas celdas (placa) o esos pies.
+  if (P.gfCols > 0 && P.gfRows > 0) {
+    const plate = !!P.gfPlate, n = P.gfCols * P.gfRows;
+    const got = plate ? r.D.gfCells.length : r.D.gfFeetCells.length;
+    const nx = r.D.rot90 ? P.gfRows : P.gfCols, ny = r.D.rot90 ? P.gfCols : P.gfRows;
+    check(got === n && (!plate || (r.D.gfNx === nx && r.D.gfNy === ny && r.D.inner.gridfinity.nx === P.gfCols)),
+      `Gridfinity ${P.gfCols}×${P.gfRows}: ${got} ${plate ? 'celdas' : 'pies'} (interior ${r.D.inner.L} × ${r.D.inner.W} mm)`);
+  }
 
   // Tapas interiores sin el apriete de los resaltes de clic (para medir
   // choques). OJO: build() libera al terminar todo lo creado en WASM, así

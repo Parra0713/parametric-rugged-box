@@ -310,7 +310,14 @@ registro interno del motor) y `logs/sweep-latest.json` (resumen). **Ejecuta
   contorno) para dejar ≥ 1.2 mm de suelo sobre el chaflán, engruesa el
   suelo si no basta (`snap.gfFloor`) y sube `DbMin` para que las orejetas
   nazcan por encima del chaflán (`gfCut`). La tapa conserva el chaflán del
-  usuario (`fcUser`).
+  usuario (`fcUser`). **Columnas y filas** (`gfCols` a lo largo = `innerL`,
+  `gfRows` a lo ancho = `innerW`; 0 = libre): `gfGridSize(P)` da el interior
+  (placa: N·42 + 0.5; solo pies: exterior N·42 − 0.4 con la pared del modo
+  ahorro) y `derive` lo aplica al principio (`snap.gfCols/gfRows`). La
+  interfaz lo copia a `innerL`/`innerW` (`syncGfGrid` en main.js) para que
+  acomodo y logo vean la misma caja; con la rejilla fijada, Largo/Ancho se
+  ocultan. Los pies cuentan N celdas desde `Lo + 0.4 ≥ N·42` (un bin mide
+  N·42 − 0.5).
 - **Nervios de apilado** (`stackRibs`): `D.stackRibs.mode` 'lines' |
   'pattern'. `stackRibSection(D, P)` (pattern.js) da la MISMA sección a la
   tapa (nervios) y a la base de encima (ranuras = nervios + (gwS − rw)/2;
