@@ -1776,7 +1776,7 @@ function readme(r, layout) {
   if (fl.latch) lines.push(t('readme.a.filLatch', { n: fl.latchQty, len: fl.latch }));
   if (fl.hinge || fl.latch) lines.push(...L(t('readme.a.caps', { hc: D.holeComp ?? 0.15 })));
   if (D.stack) lines.push(t('readme.a.stack'));
-  if (D.gfStack) lines.push(t('readme.a.gfStack', { n: D.gfFeetCells.length, pegs: D.gsPegs.length }));
+  if (D.gfStack) lines.push(t('readme.a.gfStack', { n: D.gfFeetCells.length, pegs: D.gsPegs.length, parts: D.gsPieces }));
   if (D.gfPlate) lines.push(t('readme.a.gf', { nx: D.inner.gridfinity.nx, ny: D.inner.gridfinity.ny, u: D.inner.gridfinity.units }));
   if (D.warn.length) lines.push('', t('readme.warnings'), ...D.warn.map((w) => '  ! ' + tm(w)));
   return lines.join('\r\n');

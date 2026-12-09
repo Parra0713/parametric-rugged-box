@@ -20,7 +20,7 @@ import { rrOffset, grooveCut, tongues, gasket, stackLines, ring } from './seal.j
 import { hinges, knuckleSpans } from './hinge.js';
 import { latches } from './latch.js';
 import { printedPin, filamentCap, filamentLength } from './pins.js';
-import { gridfinityFeet, gridfinityEnvelope, gridfinityTop } from './gridfinity.js';
+import { gridfinityFeet, gridfinityEnvelope, gridfinityTop, gsRimClip } from './gridfinity.js';
 import { lidRelief, patternArea, stackRibSection } from './pattern.js';
 import { baseInsert, lidInsert } from './insert.js';
 import { orgMech, orgPanel, orgCavity } from './organizer.js';
@@ -284,7 +284,11 @@ function buildBase(D, P, H, L, report) {
   if (D.gfFeet) {
     // La rejilla de pies cubre la huella de la caja entera: los pies del borde
     // se recortan por la cara de la pared (lo que queda sigue en su hueco).
-    body = body.add(gridfinityFeet(D).intersect(prism(rr(D.t), -D.gfH - 1, 0.01)));
+    // Con apilado de una sola fila, además, cara a 45° frente al reborde de la rejilla.
+    let feet = gridfinityFeet(D).intersect(prism(rr(D.t), -D.gfH - 1, 0.01));
+    const clip = gsRimClip(D, 'feet');
+    if (clip) feet = feet.intersect(clip);
+    body = body.add(feet);
   }
   return body;
 }
@@ -1052,7 +1056,8 @@ export function build(P, svg, opt = {}) {
     // geometría incompleta) y la malla debe ser válida.
     for (const p of parts) {
       if (p.status !== 'NoError') D.warn.push(Msg('warn.meshError', { part: p.label, status: p.status }));
-      if (p.components > 1 && p.id !== 'gasket') {
+      // La rejilla Gridfinity de una tapa más estrecha que un hueco va en trozos (derive: gsPieces).
+      if (p.components > (p.id === 'gfTop' ? D.gsPieces : 1) && p.id !== 'gasket') {
         D.warn.push(Msg('warn.meshPieces', { part: p.label, n: p.components }));
         log(D, `AVISO ${p.name}: ${p.components} componentes`);
       }

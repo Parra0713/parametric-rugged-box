@@ -132,6 +132,9 @@ cases.push({ name: 'Gridfinity pies 4×3 ahorro nervado', p: { gfFeet: true, gfC
 // Apilado Gridfinity: rejilla en la tapa, pies con ranuras en la base.
 cases.push({ name: 'apilado Gridfinity 3×2', p: { stackable: true, gfFeet: true, gfCols: 3, gfRows: 2 } });
 cases.push({ name: 'apilado Gridfinity elegido en el menú', p: { stackable: true, stackRibs: 'gridfinity', innerL: 160, innerW: 110 } });
+cases.push({ name: 'apilado Gridfinity 1 columna', p: { stackable: true, gfFeet: true, gfCols: 1, gfRows: 3 } });
+cases.push({ name: 'apilado Gridfinity 2×1', p: { stackable: true, gfFeet: true, gfCols: 2, gfRows: 1 } });
+cases.push({ name: 'apilado Gridfinity 1×1 (sin rejilla)', p: { stackable: true, gfFeet: true, gfCols: 1, gfRows: 1 } });
 cases.push({ name: 'apilado Gridfinity octógono', p: { stackable: true, gfFeet: true, innerL: 200, innerW: 120, cornerCut: 25 } });
 cases.push({ name: 'apilado Gridfinity + placa interior 3u', p: { stackable: true, gfFeet: true, gfPlate: true, gfUnits: 3, gfCols: 4, gfRows: 2 } });
 cases.push({ name: 'apilado Gridfinity ahorro nervado 4×3', p: { stackable: true, gfFeet: true, gfCols: 4, gfRows: 3, eco: true, ecoDesign: 'rib', cornerRibs: true } });
@@ -207,7 +210,8 @@ for (const c of cases) {
   appendFileSync(logFile, r.D.log.map((l) => '   · ' + l).join('\n') + '\n');
   if (r.D.warn.length) appendFileSync(logFile, `   avisos: ${r.D.warn.map(tm).join(' | ')}\n`);
   // Los tramos centrales de una junta dividida son dos tiras rectas (una por lado).
-  for (const p of r.parts) check(p.status === 'NoError' && p.components <= (p.id === 'gasket' ? 2 : 1), `${p.name}: ${p.status}, ${p.components} sólido(s)`);
+  // La rejilla Gridfinity de una tapa más estrecha que un hueco va en trozos.
+  for (const p of r.parts) check(p.status === 'NoError' && p.components <= (p.id === 'gasket' ? 2 : p.id === 'gfTop' ? r.D.gsPieces : 1), `${p.name}: ${p.status}, ${p.components} sólido(s)`);
   check(r.D.hinge.kl >= 4 && r.D.latchW >= 6, `mecánica mínima: nudillo ${r.D.hinge.kl}, cierre ${r.D.latchW}`);
   // Columnas y filas Gridfinity: exactamente esas celdas (placa) o esos pies.
   if (P.gfCols > 0 && P.gfRows > 0) {
@@ -288,7 +292,23 @@ for (const c of cases) {
       if (grid) {
         // Encaja en la tapa (espigas en sus agujeros) y la tapa abre con ella.
         const vg = grid.intersect(lid).volume();
-        check(vg < 0.05 && D.gsPegs.length >= 2, `rejilla Gridfinity: ${D.gsPegs.length} espigas en la tapa sin interferencia (${vg.toFixed(3)} mm³)`);
+        check(vg < 0.05 && D.gsPegs.length >= 1, `rejilla Gridfinity: ${D.gsPegs.length} espigas en la tapa sin interferencia (${vg.toFixed(3)} mm³)`);
+        // Cada trozo (la rejilla se parte si la tapa es más estrecha que un
+        // hueco) lleva sus espigas, no gira sobre ellas y no sobra ninguno: ni
+        // tiras finas del borde.
+        const z0 = D.Hb + D.Hl, tip = D.gsPeg.h - 0.2;
+        const comps = grid.decompose();
+        let bad = 0, loose = 0, minV = Infinity;
+        for (const c of comps) {
+          minV = Math.min(minV, c.volume());
+          const own = D.gsPegs.filter(([x, y]) => c.intersect(M().cube([0.2, 0.2, 0.2], true).translate([x, y, z0 - tip])).volume() > 0);
+          if (own.length < 2) { bad++; continue; }
+          const b = c.boundingBox(), cx = (b.min[0] + b.max[0]) / 2, cy = (b.min[1] + b.max[1]) / 2;
+          const turn = c.translate([-cx, -cy, 0]).rotate([0, 0, 4]).translate([cx, cy, 0]);
+          if (turn.intersect(lid).volume() < 0.01) loose++;
+        }
+        check(comps.length === D.gsPieces && !bad && !loose && minV > 50,
+          `rejilla Gridfinity: ${comps.length} trozo(s) (${D.gsPieces} previstos), todos con 2+ espigas (${bad} con menos) y sin girar (${loose} giran), el menor de ${minV.toFixed(0)} mm³`);
         let wg = 0;
         for (let a = 15; a <= 180; a += 15) wg = Math.max(wg, base.intersect(rotX(grid, -a, D.ya, D.za)).volume());
         check(wg < 0.05, `rejilla Gridfinity: la tapa abre 0–180° sin que toque la base (${wg.toFixed(3)} mm³)`);
@@ -306,6 +326,11 @@ for (const c of cases) {
         }
       }
     }
+  }
+
+  // Apilado Gridfinity sin sitio para anclar la rejilla: sin rejilla y con aviso.
+  if (r.D.warn.some((w) => w.k === 'warn.gfStackNarrow')) {
+    check(!r.parts.some((q) => q.id === 'gfTop') && !r.D.gfStack, 'apilado Gridfinity: tapa sin sitio para anclar la rejilla → sin rejilla, con aviso');
   }
 
   // Insertos.

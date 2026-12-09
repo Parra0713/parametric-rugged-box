@@ -21,7 +21,7 @@ import { M as Msg } from '../i18n/msg.js';
 export { contentModes };
 
 /** Versión de la aplicación (la misma que package.json; va en el LEEME y en el registro). */
-export const VERSION = '7.8.1';
+export const VERSION = '7.8.2';
 
 /* ------------------------------------------------------------------------ */
 /*  Valores por defecto                                                     */
@@ -907,6 +907,16 @@ export function derive(P) {
     D.gsS = r2(D.gbH + 0.65);
     D.gsH = r2(D.gsS - 0.4);
     D.gsSeat = r2(D.gsS - 0.22);
+    // Reborde: con una sola fila (o columna) los huecos cruzan la tapa de lado
+    // a lado y en ese eje nada sujetaría la caja de arriba. En esos lados los
+    // pies de la base se recortan con una cara a 45° (de la pared, a ras del
+    // fondo, hacia dentro: sin repisa volando) y la rejilla lleva un reborde
+    // en cuña con la misma cara, a la holgura de apilado: guía y sujeta como
+    // el chaflán de un hueco. En una placa base estándar los pies siguen
+    // entrando. Ancho del reborde en la cara de la tapa: gsSeat − holgura.
+    // Orden: [−X, +X, −Y, +Y].
+    const F0 = D.gfFoot;
+    D.gsRim = { w0: r2(D.gsSeat - D.sclr), s: [F0.nx === 1, F0.nx === 1, F0.ny === 1, F0.ny === 1] };
     // Puntos de anclaje: espigas bajo la rejilla (pieza aparte, impresa boca
     // abajo: apuntan hacia arriba) que entran en agujeros ciegos de la cara de
     // la tapa. Van en lo macizo de la rejilla (fuera de los huecos), lo más
@@ -916,19 +926,109 @@ export function derive(P) {
     const pr = D.gsPeg.d / 2, edge = D.gsPeg.hole / 2 + 2.1;
     const outl = octagonPts(D.Lo, D.Wo, D.cham ? D.cham + D.t * (Math.SQRT2 - 1) : 0);
     const clear = 18.15 + pr + 0.8;
-    const cand = [];
-    for (let x = -Math.floor(D.Lo / 2); x <= D.Lo / 2; x += 0.5) for (let y = -Math.floor(D.Wo / 2); y <= D.Wo / 2; y += 0.5) {
-      if (!insideConvex(outl, x, y, edge)) continue;
-      if (D.gfFeetCells.some(([cx, cy]) => Math.abs(x - cx) < clear && Math.abs(y - cy) < clear)) continue;
-      cand.push([x, y]);
+    // Huecos de la rejilla en una red de 42: para cada punto bastan las 4
+    // celdas que lo rodean (más lejos, ningún hueco llega).
+    const [ox, oy] = D.gfFeetCells[0];
+    const ci = D.gfFeetCells.map(([cx, cy]) => [Math.round((cx - ox) / 42), Math.round((cy - oy) / 42)]);
+    const i0 = Math.min(...ci.map((c) => c[0])), j0 = Math.min(...ci.map((c) => c[1]));
+    const gi = Math.max(...ci.map((c) => c[0])) - i0 + 1, gj = Math.max(...ci.map((c) => c[1])) - j0 + 1;
+    const occ = new Uint8Array(gi * gj);
+    for (const [a, b] of ci) occ[(a - i0) * gj + b - j0] = 1;
+    // Distancia (por ejes) al centro del hueco más cercano que tenga cada eje
+    // en cuenta: se recorren las 4 celdas vecinas y se llama a `fn(dx, dy)`.
+    const around = (x, y, fn) => {
+      const a0 = Math.floor((x - ox) / 42) - i0, b0 = Math.floor((y - oy) / 42) - j0;
+      for (let a = a0; a <= a0 + 1; a++) {
+        if (a < 0 || a >= gi) continue;
+        for (let b = b0; b <= b0 + 1; b++) {
+          if (b < 0 || b >= gj || !occ[a * gj + b]) continue;
+          if (fn(Math.abs(x - ox - (a + i0) * 42), Math.abs(y - oy - (b + j0) * 42))) return true;
+        }
+      }
+      return false;
+    };
+    const hitCell = (x, y, cx, cy) => around(x, y, (dx, dy) => dx < cx && dy < cy);
+    const rect = !(D.cham > 0);
+    const inOutl = (x, y, mg) => (rect ? Math.abs(x) <= D.Lo / 2 - mg && Math.abs(y) <= D.Wo / 2 - mg : insideConvex(outl, x, y, mg));
+    // Trozos de la rejilla: si la caja es más estrecha que un hueco (una sola
+    // fila o columna), los huecos la parten. Lo macizo es lo que queda en su
+    // cara de abajo (hueco de 36.3 r1.15; más arriba los huecos solo crecen),
+    // a 2 líneas del borde y de los huecos: un cuello más fino no cuenta.
+    const st = 0.5, m = D.lw, x0 = -Math.floor(D.Lo / 2) - 2, y0 = -Math.floor(D.Wo / 2) - 2;
+    const nx = Math.ceil((D.Lo / 2 + 2 - x0) / st) + 1, ny = Math.ceil((D.Wo / 2 + 2 - y0) / st) + 1;
+    const rc = D.ri + D.t, hl = D.Li / 2 - D.ri, hw = D.Wi / 2 - D.ri, hm = (1.15 + m) ** 2;
+    const shr = rect ? null : octagonPts(D.Li - 2 * D.ri, D.Wi - 2 * D.ri, Math.max(0, D.cham - D.ri * (2 - Math.SQRT2)));
+    const [rxn, rxp, ryn, ryp] = D.gsRim.s, rw0 = D.gsRim.w0;
+    const hx0 = rxn ? -D.Lo / 2 + rw0 : -Infinity, hx1 = rxp ? D.Lo / 2 - rw0 : Infinity;
+    const hy0 = ryn ? -D.Wo / 2 + rw0 : -Infinity, hy1 = ryp ? D.Wo / 2 - rw0 : Infinity;
+    const lab = new Int32Array(nx * ny), cand = new Uint8Array(nx * ny);
+    for (let a = 0; a < nx; a++) {
+      const x = x0 + a * st;
+      for (let b = 0; b < ny; b++) {
+        const y = y0 + b * st;
+        const dOut = rect ? Math.hypot(Math.max(Math.abs(x) - hl, 0), Math.max(Math.abs(y) - hw, 0)) : distConvex(shr, x, y);
+        if (dOut > rc - m) continue;
+        if (x >= hx0 - m && x <= hx1 + m && y >= hy0 - m && y <= hy1 + m
+          && around(x, y, (dx, dy) => Math.max(dx - 17, 0) ** 2 + Math.max(dy - 17, 0) ** 2 <= hm)) continue;
+        lab[a * ny + b] = -1;
+        // Sitio para una espiga redonda (mismos puntos que la cuadrícula de 0.5).
+        if (inOutl(x, y, edge) && !hitCell(x, y, clear, clear)) cand[a * ny + b] = 1;
+      }
     }
+    const pieces = [];
+    for (let k = 0; k < lab.length; k++) {
+      if (lab[k] !== -1) continue;
+      const q = [k], own = [];
+      let sx = 0, sy = 0, n = 0;
+      lab[k] = pieces.length + 1;
+      while (q.length) {
+        const c = q.pop(), a = Math.floor(c / ny), b = c % ny;
+        sx += a; sy += b; n++;
+        if (cand[c]) own.push(c);
+        for (const e of [c - ny, c + ny, b > 0 ? c - 1 : -1, b < ny - 1 ? c + 1 : -1]) {
+          if (e < 0 || e >= lab.length || lab[e] !== -1) continue;
+          lab[e] = lab[k]; q.push(e);
+        }
+      }
+      own.sort((u, v) => u - v);             // mismo orden que la búsqueda por columnas
+      pieces.push({ cx: x0 + (sx / n) * st, cy: y0 + (sy / n) * st, cand: own.map((c) => [x0 + Math.floor(c / ny) * st, y0 + (c % ny) * st]) });
+    }
+    // Espigas de cada trozo: una hacia cada esquina. Un trozo con UNA sola
+    // espiga giraría sobre ella: lleva dos más juntas (un agujero, su chaflán
+    // y 1.2 mm entre ellas; en una barra de 20 mm entre dos huecos, a 11 mm:
+    // gira < 3° con la holgura). Una espiga hexagonal no sirve: el agujero
+    // (Ø4 + holgura) es más ancho que las esquinas del hexágono de 4 mm.
+    // Un trozo sin sitio para dos (tiras finas del borde) se descarta.
+    const sMin = D.gsPeg.hole + 0.8 + 1.2;
     const pegs = [];
-    for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-      let best = null, bv = -Infinity;
-      for (const c of cand) { const v = sx * c[0] + sy * c[1]; if (v > bv) { bv = v; best = c; } }
-      if (best && pegs.every(([x, y]) => Math.hypot(x - best[0], y - best[1]) > 15)) pegs.push(best);
+    let nPieces = 0;
+    for (const pc of pieces) {
+      const own = [];
+      for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+        let best = null, bv = -Infinity;
+        for (const c of pc.cand) { const v = sx * c[0] + sy * c[1]; if (v > bv) { bv = v; best = c; } }
+        if (best && own.every(([x, y]) => Math.hypot(x - best[0], y - best[1]) > 15)) own.push(best);
+      }
+      if (own.length === 1) {
+        // Dos espigas: la pareja más separada de los extremos del trozo.
+        const ext = [];
+        for (const [sx, sy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) {
+          let best = null, bv = -Infinity;
+          for (const c of pc.cand) { const v = sx * c[0] + sy * c[1]; if (v > bv) { bv = v; best = c; } }
+          ext.push(best);
+        }
+        let pair = null, pd = sMin;
+        for (const u of ext) for (const v of ext) { const d = Math.hypot(u[0] - v[0], u[1] - v[1]); if (d >= pd) { pd = d; pair = [u, v]; } }
+        own.splice(0, 1, ...(pair || []));
+      }
+      if (own.length < 2) continue;
+      nPieces++;
+      pegs.push(...own);
     }
     D.gsPegs = pegs;
+    D.gsPieces = nPieces;
+    // Sin ningún trozo anclable (solo tiras finas a los lados): sin rejilla.
+    if (!nPieces) { D.gfStack = false; warn.push(Msg('warn.gfStackNarrow')); }
   }
   D.floorTop = r2(D.floor + (D.gfPlate ? D.gbH : 0) + (D.stack ? D.hf : 0));   // suelo útil
   // Pies: fuera de la rejilla el fondo sube a 45° desde los pies (envolvente
@@ -1345,6 +1445,19 @@ export function insideConvex(pts, px, py, m = 0) {
     if ((ex * (py - y0) - ey * (px - x0)) / l < m) return false;
   }
   return true;
+}
+
+/** Distancia de un punto a un polígono convexo antihorario (0 dentro). */
+export function distConvex(pts, px, py) {
+  if (insideConvex(pts, px, py)) return 0;
+  let d = Infinity;
+  for (let i = 0; i < pts.length; i++) {
+    const [x0, y0] = pts[i], [x1, y1] = pts[(i + 1) % pts.length];
+    const ex = x1 - x0, ey = y1 - y0, l2 = ex * ex + ey * ey;
+    const u = l2 ? Math.max(0, Math.min(1, ((px - x0) * ex + (py - y0) * ey) / l2)) : 0;
+    d = Math.min(d, Math.hypot(px - x0 - u * ex, py - y0 - u * ey));
+  }
+  return d;
 }
 
 /** Reparte n elementos de longitud `len` dentro de `avail`, centrados. */
