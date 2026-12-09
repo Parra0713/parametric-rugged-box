@@ -1160,7 +1160,7 @@ function renderInfo() {
   info.innerHTML = '';
 
   /* --- Resumen: lo primero que se lee es el espacio útil --- */
-  const big = parts.filter((p) => ['base', 'lid', 'insert', 'insertLid'].includes(p.id));
+  const big = parts.filter((p) => ['base', 'lid', 'gfTop', 'insert', 'insertLid'].includes(p.id));
   const tilted = parts.filter((p) => p.tilt);
   const diag = big.some((p) => !p.tilt && state.layout.fits[p.key]?.mode === 'diagonal');
   const printChip = tilted.length ? ['warn', t('info.printsTilted')] : diag ? ['ok', t('info.fitsDiagonal')] : ['ok', t('info.fitsFlat')];
@@ -1311,6 +1311,7 @@ function renderInfo() {
       [t('info.chamfers'), `${fmtN(I.floorChamfer)} / ${mm(I.lidChamfer)}`],
       ...(I.cornerCut ? [[t('info.cornerCut'), mm(I.cornerCut)]] : []),
       ...(I.gridfinity ? [['Gridfinity', t('info.gfVal', { cells: I.gridfinity.cells, u: I.gridfinity.units }), true]] : []),
+      ...(D.gfFoot ? [[t('info.gfFoot'), t('info.gfFootVal', { cols: D.gfFoot.cols, rows: D.gfFoot.rows, n: D.gfFeetCells.length })]] : []),
     ]),
     el('p', { class: 'small', style: 'margin-top:8px' }, t('info.ownInsert', { l: mm(I.L - 0.4), w: mm(I.W - 0.4), r: mm(I.inner_corner_radius), c: mm(I.floorChamfer) })),
     el('div', { class: 'right' }, copy)));
@@ -1775,6 +1776,7 @@ function readme(r, layout) {
   if (fl.latch) lines.push(t('readme.a.filLatch', { n: fl.latchQty, len: fl.latch }));
   if (fl.hinge || fl.latch) lines.push(...L(t('readme.a.caps', { hc: D.holeComp ?? 0.15 })));
   if (D.stack) lines.push(t('readme.a.stack'));
+  if (D.gfStack) lines.push(t('readme.a.gfStack', { n: D.gfFeetCells.length, pegs: D.gsPegs.length }));
   if (D.gfPlate) lines.push(t('readme.a.gf', { nx: D.inner.gridfinity.nx, ny: D.inner.gridfinity.ny, u: D.inner.gridfinity.units }));
   if (D.warn.length) lines.push('', t('readme.warnings'), ...D.warn.map((w) => '  ! ' + tm(w)));
   return lines.join('\r\n');

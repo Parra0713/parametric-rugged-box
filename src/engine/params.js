@@ -21,7 +21,7 @@ import { M as Msg } from '../i18n/msg.js';
 export { contentModes };
 
 /** Versión de la aplicación (la misma que package.json; va en el LEEME y en el registro). */
-export const VERSION = '7.7.0';
+export const VERSION = '7.8.0';
 
 /* ------------------------------------------------------------------------ */
 /*  Valores por defecto                                                     */
@@ -340,8 +340,8 @@ export const SCHEMA = [
   { tab: 'caja', id: 'stack', group: 'Apilado y Gridfinity', gridfinity: true, items: [
     { k: 'stackable', label: 'Apilable', type: 'toggle', hint: 'La base encaja sobre la tapa de otra caja igual' },
     { k: 'stackRibs', label: 'Nervios de apilado', type: 'select', when: (P) => !!P.stackable, options: [
-      ['lines', 'Rectos (la tapa queda lisa)'], ['pattern', 'Con el patrón de la tapa'], ['gridfinity', 'Gridfinity (pies en la base)']],
-      hint: 'Con el patrón, la tapa conserva el diseño elegido en la pestaña Tapa. Gridfinity: rejilla de 42 mm en la tapa y pies en la base' },
+      ['lines', 'Rectos (la tapa queda lisa)'], ['pattern', 'Con el patrón de la tapa'], ['gridfinity', 'Gridfinity (rejilla en la tapa, pies en la base)']],
+      hint: 'Con el patrón, la tapa conserva el diseño elegido en la pestaña Tapa. Gridfinity: una rejilla aparte se encaja en la tapa y la caja de arriba apoya en ella con sus pies' },
     { k: 'gfPlate', label: 'Placa Gridfinity interior', type: 'toggle', hint: 'Bins Gridfinity dentro de la base' },
     { k: 'gfUnits', label: 'Altura para bins (0 = libre)', type: 'range', min: 0, max: 20, step: 1, unit: 'u', when: (P) => !!P.gfPlate,
       hint: 'Unidades de 7 mm: la base se ajusta para que el bin quepa justo' },
@@ -832,6 +832,15 @@ export function derive(P) {
   // placa con retícula de nervios, más rígida que una lisa del mismo peso).
   const skin = P._ecoEngrave ? Math.ceil(0.9 / lh - 1e-6) * lh : 1.2;
   D.topT = r2(snapH(engr ? Math.max(P.top, D.pd + skin) : P.top));
+  // Apilado Gridfinity: espigas de Ø4 × 1.4 de la rejilla en agujeros ciegos
+  // de la tapa (holgura del pasador impreso + compensación de agujero
+  // vertical); el techo deja ≥ 1 mm bajo cada agujero.
+  D.gsPeg = { d: 4, h: 1.4, hole: r2(4 + 2 * D.clr + D.holeComp), depth: 1.6 };
+  if (gfStackWant && D.topT < D.gsPeg.depth + 1) {
+    const from = D.topT;
+    D.topT = r2(Math.ceil((D.gsPeg.depth + 1) / lh - 1e-6) * lh);
+    D.snapped.push(Msg('snap.gfTopRoof', { from, to: D.topT }));
+  }
   if (P._ecoEngrave) D.ecoChanges.push(Msg('eco.engrave', { skin: r2(D.topT - D.pd), top: D.topT }));
   D.floor = r2(snapH(P.floor)); note('floor', P.floor, D.floor);
 
@@ -842,18 +851,31 @@ export function derive(P) {
   D.gfH = 4.75;                      // altura de los pies
   D.gbH = 4.65;                      // altura de la placa base interior
   const gfGrid = (feet) => {
-    // Pies: N celdas de la placa base caben con N·42 − 0.4 por fuera (un bin mide N·42 − 0.5).
-    const fx = feet ? 0.4 : 0;
-    const nx = Math.floor(((feet ? D.Lo : D.Li) + fx) / 42 + 1e-6), ny = Math.floor(((feet ? D.Wo : D.Wi) + fx) / 42 + 1e-6);
+    if (feet) {
+      // Huella: celdas de la placa base que ocupa la caja ENTERA (banda de la
+      // junta, bisagras y cierres), como un bin de N·42 − 0.5: así no invade
+      // las celdas vecinas. La rejilla se centra en esa huella y lleva un pie
+      // en cada celda cuyo centro queda a menos de 8 mm fuera de la pared: los
+      // del borde se recortan por ella (≥ 10 mm de pie, sigue encajando en su
+      // hueco) y el fondo no necesita un chaflán largo donde no hay pies.
+      const R = gfReach(D, Mx);
+      const nx = Math.max(1, Math.ceil((2 * R.x + 0.5) / 42 - 1e-6)), ny = Math.max(1, Math.ceil((R.yp + R.yn + 0.5) / 42 - 1e-6));
+      const yc = r2((R.yp - R.yn) / 2);
+      const outl = octagonPts(D.Lo, D.Wo, D.cham ? D.cham + D.t * (Math.SQRT2 - 1) : 0);
+      const cells = [];
+      for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) {
+        const cx = r2((i - (nx - 1) / 2) * 42), cy = r2(yc + (j - (ny - 1) / 2) * 42);
+        if (insideConvex(outl, cx, cy, -8)) cells.push([cx, cy]);
+      }
+      return { nx, ny, yc, cells };
+    }
+    const nx = Math.floor(D.Li / 42 + 1e-6), ny = Math.floor(D.Wi / 42 + 1e-6);
     if (nx < 1 || ny < 1) return { nx, ny, cells: [], small: true };
-    // Celdas que caben enteras dentro del contorno (rectángulo u octógono).
-    const outl = feet ? octagonPts(D.Lo, D.Wo, D.cham ? D.cham + D.t * (Math.SQRT2 - 1) : 0) : D.innerOutline;
-    const half = feet ? 20.75 : 21;
+    // Celdas que caben enteras dentro del contorno interior (rectángulo u octógono).
     const cells = [];
     for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) {
       const cx = (i - (nx - 1) / 2) * 42, cy = (j - (ny - 1) / 2) * 42;
-      const ok = [[-1, -1], [1, -1], [1, 1], [-1, 1]].every(([a, b]) => insideConvex(outl, cx + a * half, cy + b * half, feet ? 0 : 0.25));
-      if (ok) cells.push([cx, cy]);
+      if ([[-1, -1], [1, -1], [1, 1], [-1, 1]].every(([a, b]) => insideConvex(D.innerOutline, cx + a * 21, cy + b * 21, 0.25))) cells.push([cx, cy]);
     }
     return { nx, ny, cells };
   };
@@ -867,6 +889,8 @@ export function derive(P) {
   D.gfFeet = !!gFeet?.cells.length;
   D.gfPlate = !!gPlate?.cells.length;
   D.gfFeetCells = D.gfFeet ? gFeet.cells : [];
+  // Huella en la placa base (columnas a lo largo, filas a lo ancho, como el usuario la ve).
+  D.gfFoot = D.gfFeet ? { nx: gFeet.nx, ny: gFeet.ny, yc: gFeet.yc, cols: D.rot90 ? gFeet.ny : gFeet.nx, rows: D.rot90 ? gFeet.nx : gFeet.ny } : null;
   D.gfNx = D.gfPlate ? gPlate.nx : 0;
   D.gfNy = D.gfPlate ? gPlate.ny : 0;
   D.gfCells = D.gfPlate ? gPlate.cells : [];
@@ -883,15 +907,28 @@ export function derive(P) {
     D.gsS = r2(D.gbH + 0.65);
     D.gsH = r2(D.gsS - 0.4);
     D.gsSeat = r2(D.gsS - 0.22);
-    // Nervios dentro de cada hueco (impresa boca abajo, el fondo es un techo):
-    // paralelos al lado largo, mismos en cada fila de celdas, puentes ≤ 0.8·maxBridge.
-    const fw = 36.3;
-    const nr = Math.max(1, Math.ceil(fw / (0.8 * D.maxBridge + D.rw)) - 1);
-    const rows = [...new Set(D.gfFeetCells.map(([, y]) => y))];
-    D.stackRibs.ys = rows.flatMap((cy) => Array.from({ length: nr }, (_, i) => r2(cy - fw / 2 + (fw * (i + 1)) / (nr + 1))));
-    D.stackRibs.xs = [];
-    D.stackRibs.pitch = r2(fw / (nr + 1));
-    D.stackRibs.mode = 'gridfinity';
+    // Puntos de anclaje: espigas bajo la rejilla (pieza aparte, impresa boca
+    // abajo: apuntan hacia arriba) que entran en agujeros ciegos de la cara de
+    // la tapa. Van en lo macizo de la rejilla (fuera de los huecos), lo más
+    // repartidas posible: una hacia cada esquina.
+    // Del borde de la tapa: radio del agujero + su chaflán (0.4) + bisel de la
+    // tapa (0.5) + 1.2 mm de pared.
+    const pr = D.gsPeg.d / 2, edge = D.gsPeg.hole / 2 + 2.1;
+    const outl = octagonPts(D.Lo, D.Wo, D.cham ? D.cham + D.t * (Math.SQRT2 - 1) : 0);
+    const clear = 18.15 + pr + 0.8;
+    const cand = [];
+    for (let x = -Math.floor(D.Lo / 2); x <= D.Lo / 2; x += 0.5) for (let y = -Math.floor(D.Wo / 2); y <= D.Wo / 2; y += 0.5) {
+      if (!insideConvex(outl, x, y, edge)) continue;
+      if (D.gfFeetCells.some(([cx, cy]) => Math.abs(x - cx) < clear && Math.abs(y - cy) < clear)) continue;
+      cand.push([x, y]);
+    }
+    const pegs = [];
+    for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      let best = null, bv = -Infinity;
+      for (const c of cand) { const v = sx * c[0] + sy * c[1]; if (v > bv) { bv = v; best = c; } }
+      if (best && pegs.every(([x, y]) => Math.hypot(x - best[0], y - best[1]) > 15)) pegs.push(best);
+    }
+    D.gsPegs = pegs;
   }
   D.floorTop = r2(D.floor + (D.gfPlate ? D.gbH : 0) + (D.stack ? D.hf : 0));   // suelo útil
   // Pies: fuera de la rejilla el fondo sube a 45° desde los pies (envolvente
@@ -925,9 +962,17 @@ export function derive(P) {
   // se engruesa el suelo.
   if (D.gfFeet) {
     const cells = D.gfFeetCells;
+    // Misma forma que gridfinityEnvelope: celda de 42 con las esquinas del
+    // borde de la rejilla redondeadas (r 4) y crecida a 45°.
+    const has = (x, y) => cells.some(([a, b]) => Math.abs(a - x) < 0.5 && Math.abs(b - y) < 0.5);
+    const round = cells.map(([cx, cy]) => [1, -1].map((sx) => [1, -1].map((sy) => !(has(cx + 42 * sx, cy) && has(cx, cy + 42 * sy)))));
     const env = (x, y) => {
       let m = Infinity;
-      for (const [cx, cy] of cells) { const v = Math.max(Math.abs(x - cx), Math.abs(y - cy)); if (v < m) m = v; }
+      cells.forEach(([cx, cy], k) => {
+        const dx = x - cx, dy = y - cy, ux = Math.abs(dx) - 17, uy = Math.abs(dy) - 17;
+        const v = ux > 0 && uy > 0 && round[k][dx < 0 ? 1 : 0][dy < 0 ? 1 : 0] ? Math.hypot(ux, uy) + 17 : Math.max(Math.abs(dx), Math.abs(dy));
+        if (v < m) m = v;
+      });
       return Math.max(0, m - 21);
     };
     for (let x = -D.Lo / 2; x <= D.Lo / 2 + 1e-6; x += 2) gfCut = Math.max(gfCut, env(x, D.Wo / 2), env(x, -D.Wo / 2));
@@ -1228,8 +1273,47 @@ export function gfGridSize(P) {
   if (!on || (cols < 1 && rows < 1)) return null;
   const lw = P.lineWidth || 0.45;
   const t = r2(P.snapToPrinter ? Math.max(3, Math.round(P.wall / lw)) * lw : P.wall);
-  const side = (n) => (n < 1 ? null : r2(on === 'plate' ? n * 42 + 0.5 : n * 42 - 0.4 - 2 * t));
-  return { L: side(cols), W: side(rows), cols, rows, on };
+  if (on === 'plate') {
+    const side = (n) => (n < 1 ? null : r2(n * 42 + 0.5));
+    return { L: side(cols), W: side(rows), cols, rows, on };
+  }
+  // Solo pies: la caja ENTERA (banda, bisagras, cierres) cabe en N·42 − 0.5,
+  // como un bin. Lo que sobresale depende de la propia caja: se ajusta
+  // derivándola unas veces (crece 1:1 con el interior). Se memoriza: derive
+  // va en cada cambio y el contenido o el inserto no cambian el resultado.
+  const mk = JSON.stringify(P, (k, v) => (GF_SIZE_SKIP.has(k) || (k === 'innerL' && cols >= 1) || (k === 'innerW' && rows >= 1) ? undefined : v));
+  const hit = gfSizeMemo.get(mk);
+  if (hit) return { ...hit };
+  const res = gfFeetSize(P, cols, rows, t, on);
+  gfSizeMemo.set(mk, res);
+  if (gfSizeMemo.size > 16) gfSizeMemo.delete(gfSizeMemo.keys().next().value);
+  return { ...res };
+}
+const gfSizeMemo = new Map();
+// Lo que no cambia el tamaño de la caja (contenido, insertos, ayudas de impresión, vista).
+const GF_SIZE_SKIP = new Set(['contentPolys', 'contentObjects', 'insertMode', 'insertH', 'insertTol', 'pocketTol', 'insertDeck',
+  'fingerCount', 'fingerD', 'fingerPos', 'objClearance', 'objRotate', 'objSpacing', 'objRotateAllow', 'partColors', 'plateMode', 'quality']);
+function gfFeetSize(P, cols, rows, t, on) {
+  const fl = (v) => Math.floor(v * 10 + 1e-6) / 10;
+  let L = cols >= 1 ? fl(cols * 42 - 0.5 - 2 * (t + 3)) : P.innerL, W = rows >= 1 ? fl(rows * 42 - 0.5 - 24) : P.innerW;
+  for (let k = 0; k < 6; k++) {
+    const D = derive({ ...P, gfCols: 0, gfRows: 0, innerL: Math.max(10, L), innerW: Math.max(10, W) });
+    const R = gfReach(D);
+    const ex = 2 * R.x - D.Li, ey = R.yp + R.yn - D.Wi;
+    const [eL, eW] = D.rot90 ? [ey, ex] : [ex, ey];
+    const L2 = cols >= 1 ? fl(cols * 42 - 0.5 - eL) : L, W2 = rows >= 1 ? fl(rows * 42 - 0.5 - eW) : W;
+    if (Math.abs(L2 - L) < 0.05 && Math.abs(W2 - W) < 0.05) break;
+    // Si oscila (salta de clase de tamaño), se queda con el menor: siempre cabe.
+    L = k < 3 ? L2 : Math.min(L, L2); W = k < 3 ? W2 : Math.min(W, W2);
+  }
+  return { L: cols >= 1 ? Math.max(10, L) : null, W: rows >= 1 ? Math.max(10, W) : null, cols, rows, on };
+}
+/**
+ * Alcance de la caja cerrada en el marco interno (X = lado largo): banda en
+ * ±X, bisagras en +Y y cierres en −Y. Es lo que ocupa sobre una placa base.
+ */
+export function gfReach(D, Mx = {}) {
+  return { x: D.Li / 2 + D.F, yp: D.Wi / 2 + D.F + (Mx.hGap ?? D.hGap ?? 0.5) + 2 * D.rk, yn: D.sh + 1.2 };
 }
 /**
  * ¿Apila con Gridfinity? Apilable con pies Gridfinity (se pone solo) o con

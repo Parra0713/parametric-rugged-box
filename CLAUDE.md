@@ -312,24 +312,39 @@ registro interno del motor) y `logs/sweep-latest.json` (resumen). **Ejecuta
   nazcan por encima del chaflán (`gfCut`). La tapa conserva el chaflán del
   usuario (`fcUser`). **Columnas y filas** (`gfCols` a lo largo = `innerL`,
   `gfRows` a lo ancho = `innerW`; 0 = libre): `gfGridSize(P)` da el interior
-  (placa: N·42 + 0.5; solo pies: exterior N·42 − 0.4 con la pared del modo
-  ahorro) y `derive` lo aplica al principio (`snap.gfCols/gfRows`). La
-  interfaz lo copia a `innerL`/`innerW` (`syncGfGrid` en main.js) para que
-  acomodo y logo vean la misma caja; con la rejilla fijada, Largo/Ancho se
-  ocultan. Los pies cuentan N celdas desde `Lo + 0.4 ≥ N·42` (un bin mide
-  N·42 − 0.5).
+  (placa: N·42 + 0.5; solo pies: la caja ENTERA cabe en N·42 − 0.5, se
+  ajusta derivando unas veces) y `derive` lo aplica al principio
+  (`snap.gfCols/gfRows`). La interfaz lo copia a `innerL`/`innerW`
+  (`syncGfGrid` en main.js) para que acomodo y logo vean la misma caja; con
+  la rejilla fijada, Largo/Ancho se ocultan.
+- **Huella Gridfinity** (pies): la caja ocupa en la placa base las celdas que
+  cubre ENTERA, banda de la junta, bisagras y cierres incluidos
+  (`gfReach(D)`: ±X = Li/2 + F, +Y = bisagra ya + rk, −Y = cierre sh + 1.2),
+  como un bin de N·42 − 0.5: no invade las celdas vecinas. `D.gfFoot` = { nx,
+  ny, yc (centro en Y: bisagra y cierre no salen igual), cols, rows }. Lleva
+  pie cada celda de esa rejilla cuyo centro queda a < 8 mm fuera de la pared;
+  los del borde se recortan por la pared (`rr(t)`). `gridfinityEnvelope`
+  recorta cada celda por la pared (lo de fuera, nervios de esquina y banda,
+  sube a 45° desde ella) y redondea (r 4, como el pie) las esquinas que dan al
+  borde de la rejilla; el `env` de `derive` usa la misma forma. Con placa
+  interior la caja ocupa más celdas de las que tiene dentro (lo dice el
+  resumen: `info.gfFoot`). El barrido comprueba la huella con todas las piezas.
 - **Apilado Gridfinity** (`gfStackOn(P)`: apilable + pies, o `stackRibs:
   'gridfinity'`; `migrate` y `linkGfStack` en main.js mantienen las dos cosas
   a la par): `D.gfStack`, con `D.stack = false` (ni marco ni pie clásico).
-  La tapa lleva en `lidRelief` un bloque de `gsH` sobre toda su cara con un
-  hueco estándar por celda de los pies (perfil de la placa interior, boca a
-  `gsS`, 0.65 de holgura bajo el pie) y nervios de toda la altura dentro de
-  cada hueco (`D.stackRibs.ys` por fila de celdas, puentes ≤ 0.8·maxBridge:
-  impresa boca abajo el fondo del hueco es un techo). Los pies de la base
-  llevan ranuras (`gwS`) para esos nervios; su perfil exterior no cambia
-  (encajan en cualquier placa base). La caja de arriba asienta a `gsSeat`
-  sobre la cara de la tapa (0.25 bajo la boca + 0.03 por el facetado). Sin
-  celdas de pies no apila (`warn.gfStackNone`).
+  La rejilla es una PIEZA APARTE (`gfTop`, grupo B, `gridfinityTop`): placa
+  base abierta del contorno `rr(t)` de la tapa, alto `gsH`, con un hueco
+  estándar por celda de los pies (boca a `gsS`, 0.65 de holgura bajo el pie).
+  Se imprime boca abajo: perfiles a 45° y sin techos (los nervios dentro de
+  los huecos, de 7.7.0, impedían usar bins normales). Se ancla con espigas
+  Ø4 (`D.gsPeg`, `D.gsPegs`: en lo macizo de la rejilla, una hacia cada
+  esquina) en agujeros ciegos de la cara de la tapa (`lidRelief`); el techo
+  sube si no deja 1 mm bajo ellos (`snap.gfTopRoof`). Los pies de la base son
+  estándar. La caja de arriba asienta a `gsSeat` sobre la cara de la tapa
+  (0.25 bajo la boca + 0.03 por el facetado), y también un bin estándar en
+  cada celda entera (lo comprueba el barrido). En la vista va con la tapa
+  (viewer.js) y en el grupo de color de la tapa. Sin celdas de pies no apila
+  (`warn.gfStackNone`).
 - **Nervios de apilado** (`stackRibs`): `D.stackRibs.mode` 'lines' |
   'pattern'. `stackRibSection(D, P)` (pattern.js) da la MISMA sección a la
   tapa (nervios) y a la base de encima (ranuras = nervios + (gwS − rw)/2;

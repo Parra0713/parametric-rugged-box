@@ -108,7 +108,7 @@ export function pinChecks(r, D, base, lid) {
 export function bridgeChecks(r, maxBridge = 10) {
   const out = [];
   for (const pt of r.parts) {
-    if (pt.tilt || !['base', 'lid', 'latch', 'insert', 'insertLid'].includes(pt.id)) continue;
+    if (pt.tilt || !['base', 'lid', 'gfTop', 'latch', 'insert', 'insertLid'].includes(pt.id)) continue;
     const R = toMan(pt.mesh, pt.print);
     const reg = overhangRegions(R, null, { angle: 50, step: 0.2, minArea: 1 });
     let w = 0, at = 0;

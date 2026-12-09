@@ -29,6 +29,7 @@ import { init, build, _internal } from '../src/engine/engine.js';
 import { DEFAULTS, derive } from '../src/engine/params.js';
 import { M, CS } from '../src/engine/geo.js';
 import { overhangRegions } from '../src/engine/tilt.js';
+import { foot } from '../src/engine/gridfinity.js';
 import { pack } from '../src/packer.js';
 import { pinChecks, bridgeChecks, mechChecks, thicknessChecks, printFitChecks } from './lib/assembly.mjs';
 import { tm } from '../src/i18n/index.js';
@@ -209,10 +210,26 @@ for (const c of cases) {
   // Columnas y filas Gridfinity: exactamente esas celdas (placa) o esos pies.
   if (P.gfCols > 0 && P.gfRows > 0) {
     const plate = !!P.gfPlate, n = P.gfCols * P.gfRows;
-    const got = plate ? r.D.gfCells.length : r.D.gfFeetCells.length;
     const nx = r.D.rot90 ? P.gfRows : P.gfCols, ny = r.D.rot90 ? P.gfCols : P.gfRows;
-    check(got === n && (!plate || (r.D.gfNx === nx && r.D.gfNy === ny && r.D.inner.gridfinity.nx === P.gfCols)),
-      `Gridfinity ${P.gfCols}×${P.gfRows}: ${got} ${plate ? 'celdas' : 'pies'} (interior ${r.D.inner.L} × ${r.D.inner.W} mm)`);
+    // Placa: celdas del interior; solo pies: celdas que ocupa la caja entera.
+    const got = plate ? r.D.gfCells.length : r.D.gfFoot.cols * r.D.gfFoot.rows;
+    check(got === n && (plate ? r.D.gfNx === nx && r.D.gfNy === ny && r.D.inner.gridfinity.nx === P.gfCols : r.D.gfFoot.cols === P.gfCols && r.D.gfFeetCells.length > 0),
+      `Gridfinity ${P.gfCols}×${P.gfRows}: ${got} celdas${plate ? '' : ` ocupadas, ${r.D.gfFeetCells.length} pies`} (interior ${r.D.inner.L} × ${r.D.inner.W} mm)`);
+  }
+  // Huella Gridfinity: la caja cerrada entera (banda, bisagras, cierres,
+  // pasadores) cabe en sus celdas como un bin (N·42 − 0.5): no invade las vecinas.
+  if (r.D.gfFeet) {
+    const F = r.D.gfFoot, hx = (F.nx * 42 - 0.5) / 2, hy = (F.ny * 42 - 0.5) / 2;
+    let ox = 0, oy = 0;
+    for (const pt of r.parts) {
+      if (pt.id === 'gfTop' || pt.id === 'gasket') continue;
+      const v = pt.mesh.vert, k = pt.mesh.numProp;
+      for (const m of pt.instances) for (let i = 0; i < v.length; i += k) {
+        const x = m[0] * v[i] + m[4] * v[i + 1] + m[8] * v[i + 2] + m[12], y = m[1] * v[i] + m[5] * v[i + 1] + m[9] * v[i + 2] + m[13];
+        ox = Math.max(ox, Math.abs(x) - hx); oy = Math.max(oy, Math.abs(y - F.yc) - hy);
+      }
+    }
+    check(ox <= 0.02 && oy <= 0.02, `huella Gridfinity ${F.cols}×${F.rows} celdas: la caja entera cabe (sobra X ${(-ox).toFixed(2)}, Y ${(-oy).toFixed(2)} mm)`);
   }
 
   // Tapas interiores sin el apriete de los resaltes de clic (para medir
@@ -255,11 +272,38 @@ for (const c of cases) {
 
   // Apilable (clásico o Gridfinity: la caja de arriba asienta sobre sus pies).
   if (D.stack || D.gfStack) {
+    // Gridfinity: la caja de arriba asienta en la rejilla (pieza aparte sobre la tapa).
+    const gt = r.parts.find((q) => q.id === 'gfTop');
+    const grid = gt ? toMan(gt.mesh) : null;
+    const top = grid ? lid.add(grid) : lid;
     const zTop = D.Hb + D.Hl + (D.gfStack ? D.gsSeat : 0);
-    const v0 = base.translate([0, 0, zTop]).intersect(lid).volume();
-    const vx = base.translate([0.6, 0, zTop]).intersect(lid).volume();
-    const vy = base.translate([0, 0.6, zTop]).intersect(lid).volume();
+    const v0 = base.translate([0, 0, zTop]).intersect(top).volume();
+    const vx = base.translate([0.6, 0, zTop]).intersect(top).volume();
+    const vy = base.translate([0, 0.6, zTop]).intersect(top).volume();
     check(v0 < 0.05 && vx > 1 && vy > 1, `apilado: asienta (${v0.toFixed(2)}) y bloquea X (${vx.toFixed(0)}) e Y (${vy.toFixed(0)})`);
+    if (D.gfStack) {
+      check(!!grid, 'apilado Gridfinity: rejilla de la tapa como pieza aparte');
+      if (grid) {
+        // Encaja en la tapa (espigas en sus agujeros) y la tapa abre con ella.
+        const vg = grid.intersect(lid).volume();
+        check(vg < 0.05 && D.gsPegs.length >= 2, `rejilla Gridfinity: ${D.gsPegs.length} espigas en la tapa sin interferencia (${vg.toFixed(3)} mm³)`);
+        let wg = 0;
+        for (let a = 15; a <= 180; a += 15) wg = Math.max(wg, base.intersect(rotX(grid, -a, D.ya, D.za)).volume());
+        check(wg < 0.05, `rejilla Gridfinity: la tapa abre 0–180° sin que toque la base (${wg.toFixed(3)} mm³)`);
+        // Un bin Gridfinity estándar (pie entero, sin recortar) asienta en cada
+        // celda entera de la rejilla y queda sujeto.
+        const outl = r.D.gfFeetCells.filter(([x, y]) => Math.abs(x) + 20.75 <= D.Lo / 2 - 0.3 && Math.abs(y) + 20.75 <= D.Wo / 2 - 0.3);
+        if (outl.length) {
+          const f = foot(D.seg);
+          let vs = 0, vm = Infinity;
+          for (const [x, y] of outl) {
+            vs = Math.max(vs, f.translate([x, y, zTop]).intersect(grid).volume());
+            vm = Math.min(vm, f.translate([x + 0.6, y, zTop]).intersect(grid).volume(), f.translate([x, y + 0.6, zTop]).intersect(grid).volume());
+          }
+          check(vs < 0.05 && vm > 0.5, `bin Gridfinity estándar en ${outl.length} celda(s) de la rejilla: asienta (${vs.toFixed(3)}) y no se desliza (${vm.toFixed(1)} mm³)`);
+        }
+      }
+    }
   }
 
   // Insertos.

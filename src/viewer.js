@@ -220,9 +220,10 @@ export class Viewer {
     for (const p of parts) {
       for (const inst of p.instances) {
         let m = fromCols(inst);
-        if (p.id === 'lid') {
+        if (p.id === 'lid' || p.id === 'gfTop') {
+          // La rejilla Gridfinity va con la tapa (en explosión, un poco más arriba).
           m = about(assembly.hinge.y, assembly.hinge.z, -lidAng).multiply(m);
-          m = exOff(0, 0, D.Hl + 35).multiply(m);
+          m = exOff(0, 0, D.Hl + 35 + (p.id === 'gfTop' ? 25 : 0)).multiply(m);
         } else if (p.id === 'latch') {
           m = about(assembly.latch.y, assembly.latch.z, latchAng).multiply(m);
           m = exOff(0, -30, 0).multiply(m);

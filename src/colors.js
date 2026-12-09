@@ -7,7 +7,7 @@
  * historial, en el enlace y en la configuración sin tocar el motor.
  */
 /** Grupo de una pieza (visibilidad y color): pasadores y tapones van juntos. */
-export const partGroup = (id) => (id === 'hingePin' || id === 'latchPin' || id === 'cap' ? 'pins' : id);
+export const partGroup = (id) => (id === 'hingePin' || id === 'latchPin' || id === 'cap' ? 'pins' : id === 'gfTop' ? 'lid' : id);
 
 /** Colores de la app (los de siempre): el «Original» de cada grupo. */
 export const BASE_COLORS = {
