@@ -18,11 +18,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
       - name: Preparar el sitio
@@ -34,5 +31,19 @@ jobs:
       - uses: actions/upload-pages-artifact@v5
         with:
           path: _site
+
+  # Despliegue en otro job: justo tras subirlo, GitHub tarda unos segundos en
+  # listar el artefacto y deploy-pages fallaba con «No artifacts named
+  # "github-pages"» (actions/deploy-pages#451, #458). Separarlo y esperar un
+  # poco da ese margen.
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Esperar a que el artefacto aparezca
+        run: sleep 15
       - id: deployment
         uses: actions/deploy-pages@v5
