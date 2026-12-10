@@ -15,10 +15,11 @@ para imprimir **sin soportes y sin tornillería**.
 ![Funciona sin internet](https://img.shields.io/badge/funciona-sin%20internet-brightgreen.svg)
 ![Español · English · Русский](https://img.shields.io/badge/idiomas-Español%20·%20English%20·%20Русский-blue.svg)
 
-![Caja abierta](docs/captura-abierta.png)
+![Animación: la caja gira, suelta los cierres, abre la tapa y los cajones y vuelve a cerrarse](docs/img/presentation.webp)
 
 ## Contenido
 
+- [Galería](#galería)
 - [Características](#características)
 - [Empezar](#empezar)
 - [Cómo se usa](#cómo-se-usa)
@@ -27,6 +28,27 @@ para imprimir **sin soportes y sin tornillería**.
 - [Cómo funciona](#cómo-funciona)
 - [Contribuir](#contribuir)
 - [Licencia y créditos](#licencia-y-créditos)
+
+## Galería
+
+Todas las imágenes salen tal cual del generador: la misma app con otros ajustes.
+
+![Despiece de la caja](docs/img/exploded.webp)
+
+**Todo es impreso.** Base, tapa, cierres autobloqueantes, pasadores (impresos o de filamento) y junta de TPU. Sin tornillos y sin soportes.
+
+![Cuatro cajas apiladas, de la L abajo a la XS arriba, a escala real](docs/img/sizes.webp)
+
+**Cuatro clases de tamaño, cada una con su mecánica.** XS y S (menos de 90 mm por fuera) llevan una bisagra y un cierre, con pasadores de filamento y tapones de pinza. M lleva dos de cada con pasadores impresos. L lleva pasadores de Ø5, cierres más anchos, más bisagras si es larga y la junta en tramos cuando no cabe en la cama.
+
+| | |
+|---|---|
+| <img src="docs/img/patterns.webp" alt="Seis cajas con distintos patrones de tapa"><br>**Seis diseños de tapa.** Lisa, hexagonal, estriada, reforzada en cruz y dos sci-fi, grabados o en relieve, y tu propio logo en SVG. | <img src="docs/img/colors.webp" alt="La misma caja en tres combinaciones de color"><br>**Tus colores.** Elige el color de filamento de cada pieza. Las placas se pueden agrupar por color y el LEEME los apunta. |
+| <img src="docs/img/shapes.webp" alt="Una caja diminuta, una octogonal y una grande"><br>**De 20 a 380 mm.** Esquinas redondeadas u octogonales. Bisagras y cierres se escalan con la caja, y las grandes llevan más. | <img src="docs/img/stack.webp" alt="Dos cajas apiladas"><br>**Apilable.** Los nervios de la tapa encajan en las ranuras de debajo de la caja de arriba, rectos o siguiendo el patrón. |
+| <img src="docs/img/compartments.webp" alt="Compartimentos en la base y en la tapa, con sus tapas abiertas"><br>**Compartimentos.** En la base, en la tapa o en las dos, con tapas abatibles y traba de clic o magnética. | <img src="docs/img/pockets.webp" alt="Inserto con huecos para un destornillador, dos llaves y un flexómetro"><br>**Huecos a medida.** Calca cada objeto en SVG a escala 1:1. Se acomodan en la caja más pequeña posible, con huecos para los dedos. |
+| <img src="docs/img/gridfinity.webp" alt="Una caja con placa Gridfinity dentro y dos cajas apiladas sobre pies Gridfinity"><br>**Gridfinity.** Placa base interior para bins estándar, pies debajo y una rejilla aparte en la tapa para apilar cajas. | <img src="docs/img/plates.webp" alt="Base y tapa impresas inclinadas en una cama pequeña, con aletas de soporte"><br>**Se adapta a tu impresora.** ¿No cabe en la cama? Se imprime en diagonal o inclinada, con aletas de soporte ya en el STL. |
+
+¿Vas a compartir el proyecto? Hay una imagen lista en [inglés](docs/img/social-en.jpg), [español](docs/img/social-es.jpg) y [ruso](docs/img/social-ru.jpg) (1280 × 640).
 
 ## Características
 
@@ -44,10 +66,12 @@ para imprimir **sin soportes y sin tornillería**.
   de celdas (la caja se ajusta sola). Con pies, la caja entera (bisagras y
   cierres incluidos) cabe en sus celdas y no invade las de al lado. Apilable
   con pies Gridfinity: una rejilla de 42 mm aparte se encaja en la tapa y en
-  ella apoya la caja de arriba o cualquier bin Gridfinity.
-- Tapa lisa, hexagonal, estriada, reforzada o sci-fi, y **tu logo en SVG**,
-  grabado o en relieve.
-- **Modo ahorro de material** con diseño nervado que conserva la rigidez.
+  ella apoya la caja de arriba o cualquier bin Gridfinity. Con una sola fila
+  o columna la rejilla sale en trozos, cada uno sujeto con dos espigas.
+- Tapa lisa, hexagonal, estriada, reforzada en cruz o con dos patrones sci-fi
+  (circuito y radial), grabados o en relieve, y **tu logo en SVG**.
+- **Modo ahorro de material**: paredes mínimas o pared nervada (ligera o tan
+  rígida como la caja normal).
 
 **El contenido**
 
@@ -86,8 +110,13 @@ para imprimir **sin soportes y sin tornillería**.
   paneles de ancho ajustable y 23 impresoras con su icono.
 - Español, inglés y ruso (añadir otro idioma es sencillo), deshacer y rehacer,
   modo claro y oscuro, accesible con teclado.
+- **Un color por pieza** (colores de filamento habituales o el que quieras) y
+  placas repartidas a tu gusto: las mínimas, por color, por material,
+  equilibradas o una pieza por placa.
 - Exporta STL por pieza o por placa y un `LEEME.txt` con los ajustes del
   slicer, el montaje y todo lo que hay que comprar o cortar aparte.
+
+Capturas de la aplicación:
 
 | | |
 |---|---|
@@ -163,6 +192,7 @@ npm run test:sweep     # barrido de 20 a 380 mm (resultado en logs/)
 npm run test:org       # compartimentos: cierran, abren 0–95°, sin soportes
 npm run test:ui        # interfaz en un navegador real (requiere Playwright)
 npm run i18n           # comprobación de traducciones
+npm run renders        # imágenes del README (docs/img), ver scripts/renders.mjs
 ```
 
 ```

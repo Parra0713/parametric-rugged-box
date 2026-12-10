@@ -22,6 +22,7 @@ node tests/budget.test.mjs --update      # guardar la línea base (tests/perf-ba
 npm run test:assembly   # mecánica completa, pasadores montables, puentes ≤ 10 mm, apilado (~45 s)
 npm run test:quick   # barrido rápido de tamaños (7 casos, ~15 s)
 npm run test:sweep   # barrido completo de 20 a 380 mm (~25 casos, ~30 s–2 min)
+npm run renders      # imágenes del README (docs/img/*.webp): `node scripts/renders.mjs sizes gf` solo esas; `--ss=1` borrador rápido. `presentation` es el WebP animado del principio del README (~15 min)
 node tests/sweep.test.mjs --chunk=1/3   # trocear en máquinas lentas
 node tests/sweep.test.mjs --filter=apil # solo casos cuyo nombre contenga…
 ```

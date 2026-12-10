@@ -15,6 +15,7 @@
     "test:perf": "node tests/perf.test.mjs && node tests/mempeak.test.mjs",
     "test:calib": "node tests/calib.test.mjs",
     "test:org": "node tests/organizer.test.mjs && node tests/estimate.test.mjs && node tests/budget.test.mjs",
+    "renders": "node scripts/renders.mjs",
     "i18n": "node scripts/i18n.mjs check",
     "i18n:new": "node scripts/i18n.mjs new"
   },

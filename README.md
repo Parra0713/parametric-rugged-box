@@ -15,10 +15,11 @@ self-locking latches, a watertight gasket and compartments, ready to print
 ![Works offline](https://img.shields.io/badge/works-offline-brightgreen.svg)
 ![English · Español · Русский](https://img.shields.io/badge/languages-English%20·%20Español%20·%20Русский-blue.svg)
 
-![Open box](docs/captura-abierta.png)
+![Animation: the box turns, unlatches and opens its lid and compartments, then closes again](docs/img/presentation.webp)
 
 ## Contents
 
+- [Gallery](#gallery)
 - [Features](#features)
 - [Getting started](#getting-started)
 - [How to use it](#how-to-use-it)
@@ -27,6 +28,27 @@ self-locking latches, a watertight gasket and compartments, ready to print
 - [How it works](#how-it-works)
 - [Contributing](#contributing)
 - [License and credits](#license-and-credits)
+
+## Gallery
+
+Every image below comes straight out of the generator: same app, different settings.
+
+![Exploded view of the box](docs/img/exploded.webp)
+
+**Everything is printed.** Base, lid, self-locking latches, pins (printed or plain filament) and a TPU gasket. No screws, no supports.
+
+![Four boxes stacked from L at the bottom to XS on top, at real scale](docs/img/sizes.webp)
+
+**Four size classes, each with its own mechanics.** XS and S (under 90 mm outside) get one hinge and one latch, with plain filament pins and clip caps. M gets two of each with printed pins. L gets Ø5 pins, wider latches, more hinges on long boxes and a gasket in segments when it doesn't fit the bed.
+
+| | |
+|---|---|
+| <img src="docs/img/patterns.webp" alt="Six boxes with different lid patterns"><br>**Six lid designs.** Plain, hexagon, stripes, cross-braced and two sci-fi patterns, engraved or embossed, plus your own SVG logo. | <img src="docs/img/colors.webp" alt="The same box in three color schemes"><br>**Your colors.** Pick a filament color for each part. The plates can be grouped by color, and the README lists them. |
+| <img src="docs/img/shapes.webp" alt="A tiny box, an octagonal box and a large box"><br>**From 20 to 380 mm.** Rounded or octagonal corners. Hinges and latches scale with the box, and big boxes get more of them. | <img src="docs/img/stack.webp" alt="Two stacked boxes"><br>**Stackable.** Ribs on the lid lock into grooves under the box above, straight or following the lid pattern. |
+| <img src="docs/img/compartments.webp" alt="Compartments in the base and in the lid, with their lids open"><br>**Compartments.** In the base, the lid or both, with hinged lids and snap-fit or magnetic latches. | <img src="docs/img/pockets.webp" alt="Insert with cutouts for a screwdriver, two wrenches and a tape measure"><br>**Custom cutouts.** Trace each item as a 1:1 SVG. They get packed into the smallest box, with finger cutouts. |
+| <img src="docs/img/gridfinity.webp" alt="A box with a Gridfinity baseplate inside and two boxes stacking on Gridfinity feet"><br>**Gridfinity.** Baseplate inside for standard bins, feet underneath, and a separate grid on the lid so boxes stack on each other. | <img src="docs/img/plates.webp" alt="Base and lid printed tilted on a small bed with support fins"><br>**Fits your printer.** Too big for the bed? It prints diagonal or tilted, with support fins built into the STL. |
+
+Sharing the project? There's a ready-made image in [English](docs/img/social-en.jpg), [Spanish](docs/img/social-es.jpg) and [Russian](docs/img/social-ru.jpg) (1280 × 640).
 
 ## Features
 
@@ -44,10 +66,12 @@ self-locking latches, a watertight gasket and compartments, ready to print
   cells (the box follows). With feet, the whole box (hinges and latches
   included) fits in its cells and never pushes into the ones next to it.
   Stackable with Gridfinity feet: a separate 42 mm grid locks onto the lid and
-  the box above, or any Gridfinity bin, sits on it.
-- Plain, hexagon, stripes, cross-braced or sci-fi lid, plus **your own SVG
-  logo**, engraved or embossed.
-- **Material saver** with a ribbed design that keeps the stiffness.
+  the box above, or any Gridfinity bin, sits on it. On a single row or column
+  the grid comes in pieces, each held by two pegs.
+- Plain, hexagon, stripes, cross-braced or two sci-fi lid patterns (circuit
+  and radial), engraved or embossed, plus **your own SVG logo**.
+- **Material saver**: minimum walls, or a ribbed wall (light or as stiff as
+  the normal box).
 
 **The contents**
 
@@ -85,8 +109,13 @@ self-locking latches, a watertight gasket and compartments, ready to print
   screen, resizable panels and 23 printers, each with its own icon.
 - English, Spanish and Russian (more languages are easy to add), undo and redo,
   light and dark mode, full keyboard support.
+- **A color for each part** (common filament colors or your own), and print
+  plates arranged your way: fewest plates, by color, by material, evenly
+  spread or one part per plate.
 - Exports STL per part or per plate plus a `README.txt` with slicer
   settings, assembly steps and everything you need to buy or cut.
+
+Screenshots of the app:
 
 | | |
 |---|---|
@@ -161,6 +190,7 @@ npm run test:sweep     # sweep from 20 to 380 mm (results in logs/)
 npm run test:org       # compartments: close, open 0–95°, no supports
 npm run test:ui        # UI in a real browser (needs Playwright)
 npm run i18n           # translation check
+npm run renders        # README images (docs/img), see scripts/renders.mjs
 ```
 
 ```
