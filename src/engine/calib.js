@@ -70,7 +70,10 @@ function refBox(P) {
  */
 export function calibPlan(P, opt = {}) {
   const mode = opt.mode === 'box' ? 'box' : 'universal';
-  const D = derive({ ...P, quality: 'preview' });
+  // Con la misma inclinación prevista que build (en automático, una caja
+  // inclinada lleva pasadores de filamento: hay que medir esa holgura).
+  let D = derive({ ...P, quality: 'preview' });
+  if (P.printAids !== 'off' && !P._tilted && !fitsFlat(D, { x: P.bedX, y: P.bedY }).ok) D = derive({ ...P, quality: 'preview', _tilted: true });
   const n = opt.n || 5;
   const step = opt.fine ? 0.025 : 0.05;
   const half = Math.floor(n / 2);

@@ -27,7 +27,8 @@ let fails = 0, checks = 0;
 function run(name, p, { pins = true, bridges = false, stack = false } = {}) {
   const P = { ...DEFAULTS, ...p };
   const r = build(P, null, { normals: false });
-  const D = derive(P);
+  // Misma inclinación prevista que el motor (inclinada: pasadores de filamento).
+  const D = derive(r.D.tilted ? { ...P, _tilted: true } : P);
   const H = hinges(D), L = latches(D);
   const base = buildBase(D, P, H, L, []);
   const lid = buildLid(D, P, H, L, null, []).lid;

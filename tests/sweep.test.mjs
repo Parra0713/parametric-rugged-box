@@ -110,6 +110,8 @@ cases.push({ name: 'perfil holgado L inclinada', p: { innerL: 210, innerW: 160, 
 // Boquilla de 0.8 y capa de 0.4: holguras y anchos de las ayudas a escala.
 cases.push({ name: 'boquilla 0,8 L inclinada con insertos', p: { innerL: 230, innerW: 150, baseDepth: 40, lidDepth: 20, insertMode: 'pockets', lidMode: 'pockets', contentPolys: [ellipse(230, 150)], lineWidth: 0.8, layerH: 0.4 } });
 cases.push({ name: 'perfil justo L inclinada', p: { innerL: 230, innerW: 150, baseDepth: 40, lidDepth: 15, ...TIGHT } });
+// Cama 250×210: antes se inclinaba 85° sobre X (nudillos horizontales, cientos de cm³ de soportes).
+cases.push({ name: 'L inclinada en cama 250×210', p: { innerL: 240, innerW: 180, baseDepth: 45, lidDepth: 15, bedX: 250, bedY: 210, bedZ: 220 } });
 // Organizador en la tapa: toda la mecánica de la caja debe seguir intacta.
 cases.push({ name: 'organizador herramienta 6×3 una tapa', p: { innerL: 205, innerW: 100, baseDepth: 30, lidMode: 'org', orgCols: 6, orgRows: 3, orgMinL: 33, orgMinW: 32, orgDepth: 26 } });
 cases.push({ name: 'organizador S 3×2 por celda', p: { innerL: 60, innerW: 40, baseDepth: 21, lidDepth: 12, lidMode: 'org', orgCols: 3, orgRows: 2, orgCover: 'cell' } });
@@ -280,6 +282,11 @@ for (const c of cases) {
     const left = overhangRegions(R, helper, { angle: 52, step: D.lh, lw: D.lw, minArea: 4, helperGap: Math.max(0.4, D.lh * 1.5, P.finGap || 0) });
     const area = left.reduce((s, x) => s + x.area, 0);
     check(area < 20, `${pt.name}: voladizo sin soporte restante ${area.toFixed(0)} mm²`);
+    // Autosoportada: solo ángulos en los que fondo y paredes se sostienen, y
+    // la caja (banda, bisagras, cierres) sin soportes: como mucho los restos
+    // de las esquinas del bisel de apilado.
+    check(pt.tilt.alpha >= 42 && pt.tilt.alpha <= 48 && pt.tilt.axis === 'Y', `${pt.name}: ${pt.tilt.alpha}° sobre ${pt.tilt.axis} (42–48° sobre Y)`);
+    check((pt.tilt.ovVol ?? 0) <= 500, `${pt.name}: soportes ${pt.tilt.ovVol ?? 0} mm³ (≤ 500: se sostiene sola)`);
   }
   // Ayudas de toda pieza inclinada (también insertos): no se meten en la
   // pieza (se soldarían: cicatriz al quitarlas), las columnas de soporte no

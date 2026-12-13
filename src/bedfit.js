@@ -228,19 +228,25 @@ export function packPlates(items, bed, gap = 6) {
 const round = (v, d) => Math.round(v * 10 ** d) / 10 ** d;
 
 /**
- * Elige la inclinación para piezas que no caben planas, PRIORIZANDO 45°:
- * a 45° el fondo y las paredes de una caja quedan en el límite de voladizo
- * imprimible sin soporte. Se prueban ángulos por cercanía a 45° y los dos
- * ejes, empezando por el que acorta la dimensión más larga.
+ * Elige la inclinación para piezas que no caben planas. Solo ángulos que se
+ * sostienen solos: a α el fondo queda a 90° − α de la vertical y las paredes
+ * a α, así que fuera de 42–48° una de las dos pasa de 50° y la caja entera
+ * es un voladizo (a 85° salían cientos de cm³ de soportes). Se prueban por
+ * cercanía a 45° y en los dos ejes, empezando por el que acorta la dimensión
+ * más larga; `opt.axes` limita los ejes (piezas con mecánica: solo Y, que
+ * deja bisagras y cierres a media altura; sobre X los nudillos quedan
+ * horizontales).
  */
-export function tiltChoose(xyz, bed, prefer) {
+export const TILT_MIN = 42, TILT_MAX = 48;
+export function tiltChoose(xyz, bed, prefer, opt = {}) {
   let ex = [Infinity, -Infinity, Infinity, -Infinity];
   for (let i = 0; i < xyz.length; i += 3) {
     ex = [Math.min(ex[0], xyz[i]), Math.max(ex[1], xyz[i]), Math.min(ex[2], xyz[i + 1]), Math.max(ex[3], xyz[i + 1])];
   }
-  const axes = prefer ? [prefer, prefer === 'Y' ? 'X' : 'Y'] : ex[1] - ex[0] >= ex[3] - ex[2] ? ['Y', 'X'] : ['X', 'Y'];
+  let axes = prefer ? [prefer, prefer === 'Y' ? 'X' : 'Y'] : ex[1] - ex[0] >= ex[3] - ex[2] ? ['Y', 'X'] : ['X', 'Y'];
+  if (opt.axes) axes = axes.filter((a) => opt.axes.includes(a));
   const angles = [];
-  for (let a = 5; a <= 85; a += 5) angles.push(a);
+  for (let a = TILT_MIN; a <= TILT_MAX; a++) angles.push(a);
   angles.sort((p, q) => Math.abs(p - 45) - Math.abs(q - 45) || p - q);
   // Con eje preferido se agotan primero todos sus ángulos (simetría del bisel
   // en los extremos cortos) antes de probar el otro eje.

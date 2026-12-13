@@ -23,6 +23,7 @@ import { init, build } from '../src/engine/engine.js';
 import { calibPlan, buildCalibration, applyResults, CAL_KEYS, CAL_LIMITS } from '../src/engine/calib.js';
 import { DEFAULTS, derive } from '../src/engine/params.js';
 import { tm } from '../src/i18n/index.js';
+import { fitsFlat } from '../src/optimizer.js';
 
 await init(Module);
 let fails = 0;
@@ -55,7 +56,7 @@ function overhangs(r) {
 const configs = [
   ['S filamento', { innerL: 60, innerW: 40, baseDepth: 21, lidDepth: 9 }, 'A B C E'],
   ['M impresos', {}, 'P B C E'],
-  ['L inclinada + apilable', { innerL: 210, innerW: 160, stackable: true }, 'P F B C d E'],
+  ['L inclinada + apilable', { innerL: 210, innerW: 160, stackable: true }, 'A F B C d E'],
   ['XS', { innerL: 20, innerW: 20, baseDepth: 15, lidDepth: 5 }, 'A B C E'],
   ['M filamento forzado + laberinto', { pinMode: 'filament', sealMode: 'labyrinth' }, 'A B C E'],
   ['S impresos + apilable', { innerL: 60, innerW: 40, pinMode: 'printed', stackable: true }, 'P B C d E'],
@@ -66,7 +67,9 @@ let uniDone = false;
 for (const [name, p, expect] of configs) {
   console.log(`\n${name}`);
   const P = { ...DEFAULTS, ...p };
-  const D = derive(P);
+  // Misma inclinación prevista que el motor (inclinada: pasadores de filamento).
+  const D0 = derive(P);
+  const D = fitsFlat(D0, { x: P.bedX, y: P.bedY }).ok ? D0 : derive({ ...P, _tilted: true });
   const uni = calibPlan(P, { mode: 'universal' });
   check(ids(uni) === universalIds, `universal: ${ids(uni)} (independiente de la caja)`);
   const plan = calibPlan(P, { mode: 'box' });

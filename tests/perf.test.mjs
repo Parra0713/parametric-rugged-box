@@ -167,13 +167,14 @@ console.log('\nCaché de la tapa (parámetros que no la tocan)');
 /* 5. Caché de ayudas ------------------------------------------------ */
 console.log('\nCaché de ayudas de impresión');
 {
-  // La tapa de esta caja se imprime inclinada (aletas + soportes de voladizos).
+  // La tapa de esta caja se imprime inclinada (aletas; ya no lleva soportes:
+  // inclinada a 42–48° y con la banda en escuadra se sostiene sola).
   const P = { ...DEFAULTS, innerL: 260, innerW: 180, baseDepth: 63, lidDepth: 27, pattern: 'cross' };
   const t0 = performance.now();
   const ref = build(P, null, { only: 'B' });
   const tRef = performance.now() - t0;
   const lid = ref.parts.find((x) => x.id === 'lid');
-  check(!!lid.tilt && lid.aids.length > 1, `tapa inclinada con ayudas (${lid.aids.map((a) => a.name).join(', ')})`);
+  check(!!lid.tilt && lid.aids.some((a) => a.name.startsWith('Aletas')), `tapa inclinada con ayudas (${lid.aids.map((a) => a.name).join(', ')})`);
   build({ ...P, innerL: 250 }, null, { only: 'B' });                    // otra caja entre medias
   const t1 = performance.now();
   const again = build(P, null, { only: 'B' });                          // vuelve: ayudas en caché

@@ -196,6 +196,16 @@ prueba en `logs/test-all/`; opciones `--jobs=N`, `--sweep=N`, `--quick`,
 - `src/engine/estimate.js`: gramos de laminador (perímetros, capas sólidas,
   relleno, capa a capa) y minutos aproximados. Úsalo (no el volumen
   macizo) para comparar diseños; `tests/estimate.test.mjs` lo valida.
+- **Inclinada = autosoportada**: `tiltChoose` solo prueba 42–48°
+  (`TILT_MIN`/`TILT_MAX`, bedfit.js) y, con mecánica, solo el eje Y; si no
+  cabe, no se inclina (lo registra `D.log`). `addAidsRaw` adapta el extremo
+  que baja: banda en escuadra (su chaflán sería un techo; `contactCut` busca
+  la cavidad sin ese relleno, `RB`), sin chaflán interior, y con `D.tilted`
+  no hay ranura en V de contracción (`masked: 'tilted'`). En automático,
+  inclinada = pasadores de filamento (`P._tilted` en `derive`); en M/L con
+  filamento el eje conserva la palanca del pasador impreso (`D.rkLever`):
+  más cerca, la lengüeta rozaba la ranura al abrir con holguras justas. El
+  barrido exige 42–48° sobre Y y ≤ 500 mm³ de soportes en base y tapa.
 - **Holguras = perfil de la impresora** (`CAL_KEYS` en calib.js: filClr,
   clearance (Ø3), clearanceL (Ø5, se interpola por diámetro), tiltAdd,
   holeComp, sealClr, axialGap, stackClr, latchPre, insertTol, pocketTol).
@@ -451,8 +461,8 @@ comprueban las reglas firmes; un ajuste nuevo debe pasar ambos.
 
 1. Piezas con malla válida y un solo sólido (la junta dividida admite 2 tiras).
 2. Caja cerrada sin interferencias; apertura 0–180° y cierres 0–80° sin choques.
-3. Inclinada: mecánica intacta y sin voladizos > 50° sin soporte (insertos
-   incluidos); ninguna ayuda se mete en la pieza y ninguna columna de soporte
+3. Inclinada: 42–48° sobre Y, base y tapa sin soportes (≤ 500 mm³),
+   mecánica intacta y sin voladizos > 50° sin soporte (insertos incluidos); ninguna ayuda se mete en la pieza y ninguna columna de soporte
    pasa de 14 × su ancho (también con boquilla de 0.8 y capa de 0.4).
 4. Apilable: asienta sin interferencia y bloquea ±0.6 mm en X e Y, también
    con bases poco profundas.

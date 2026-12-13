@@ -87,8 +87,25 @@ y la memoria WASM se libera de verdad en cada ciclo.
 * **Impresión en diagonal o inclinada (diseño diferencial):**
   - Si cabe girada en Z, se coloca en diagonal y se añaden **orejas** de 2
     capas en las esquinas (donde empieza el despegue por contracción).
-  - Si solo cabe inclinada, se **prefieren 45°**: fondo y paredes quedan en el
-    límite de voladizo imprimible sin soporte.
+  - Si solo cabe inclinada, **solo entre 42° y 48°, sobre el eje Y**: a α el
+    fondo queda a 90° − α de la vertical y las paredes a α, así que fuera de
+    esa ventana una de las dos pasa de 50° y la caja entera es un voladizo
+    (antes se aceptaba cualquier ángulo de 5° a 85°: una caja de 240×180 en
+    una cama de 250×210 salía a 85° sobre X, con los nudillos horizontales y
+    más de medio kilo de soportes). Sobre Y bisagras y cierres quedan a media
+    altura, creciendo a 45° desde la pared. Si no cabe así, no se inclina y
+    la ficha dice que no cabe.
+  - **Caja autosoportada:** inclinada, lo que solo sirve impresa plana se
+    adapta al extremo que baja. El chaflán inferior de la banda quedaría
+    horizontal (600–900 mm² en el aire): ahí la banda baja en escuadra y su
+    cara de abajo queda a 45°, como el fondo. El chaflán interior del fondo
+    se quita en ese extremo y la ranura en V de la línea de contracción no se
+    hace (con las capas inclinadas no hay línea que disimular). En automático
+    los pasadores son de **filamento**: nudillos y orejetas más pequeños (en
+    una caja L, radio 5,5 → 3,1 mm), con el eje a la misma distancia de la
+    banda que con pasador impreso para que la lengüeta de la junta no roce al
+    abrir. Resultado: base y tapa sin soportes (antes 7–8 cm³ bajo la banda
+    en cada una).
   - **Bisel integrado y simétrico:** el corte de contacto se convierte en un
     chaflán del diseño aplicado a las **cuatro** aristas inferiores (base) o
     superiores (tapa) a la misma distancia: la pieza queda simétrica y el

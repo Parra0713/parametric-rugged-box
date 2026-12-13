@@ -193,8 +193,10 @@ function buildBase(D, P, H, L, report) {
   for (const c of crit) {
     const z = c.z;
     const zg = Math.max(z, zLo + v);
-    const ok = D.shadow && zg - z <= 0.8 * v && zg + v <= zHi;
-    report.push({ part: 'base', z, drop: c.drop, masked: ok ? 'shadow' : D.stack && z < zLo ? 'stackChamfer' : z >= zc - 1.2 ? 'band' : 'no' });
+    // Inclinada, las capas no son paralelas al fondo: no hay línea de
+    // contracción que disimular, y la V del extremo que baja sería un techo.
+    const ok = D.shadow && !D.tilted && zg - z <= 0.8 * v && zg + v <= zHi;
+    report.push({ part: 'base', z, drop: c.drop, masked: ok ? 'shadow' : D.tilted ? 'tilted' : D.stack && z < zLo ? 'stackChamfer' : z >= zc - 1.2 ? 'band' : 'no' });
     if (ok && grooves.length < 2) grooves.push(r2(zg));
   }
   for (const z of grooves) core = core.subtract(vGroove(D, t, z));
@@ -348,9 +350,9 @@ function buildLid(D, P, H, L, svg, report) {
   for (const c of crit) {
     const zp = Math.max(c.z, zLoP + v);                      // en impresión (desde la cara superior)
     const zw = r2(zT - zp);                                  // altura en mundo
-    const ok = D.shadow && zp - c.z <= 0.8 * v && zw - v >= zc + 1.0;
+    const ok = D.shadow && !D.tilted && zp - c.z <= 0.8 * v && zw - v >= zc + 1.0;
     report.push({ part: 'lid', z: c.z, drop: c.drop,
-      masked: ok ? 'shadow' : D.stack && c.z < ce ? 'stackChamfer' : zT - c.z < zc + 1 ? 'band' : 'no' });
+      masked: ok ? 'shadow' : D.tilted ? 'tilted' : D.stack && c.z < ce ? 'stackChamfer' : zT - c.z < zc + 1 ? 'band' : 'no' });
     if (ok && grooves.length < 2) grooves.push(zw);
   }
   for (const z of grooves) core = core.subtract(vGroove(D, t, z));
@@ -653,8 +655,8 @@ function addAidsRaw(D, P, pt, solidNative, normals, G) {
   }
   // Eje Y de impresión = apoyo en los extremos x (lados cortos, sin bisagras
   // ni cierres): permite un bisel simétrico sin tocar la mecánica.
-  const tilt = tiltChoose(hv, bed, 'Y');
-  if (!tilt.ok) return;
+  const tilt = tiltChoose(hv, bed, 'Y', G.mech ? { axes: ['Y'] } : {});
+  if (!tilt.ok) { log(D, `${pt.id}: no cabe ni plana ni inclinada entre 42 y 48° (lo que se sostiene sin soportes)`); return; }
   // Memoria: cada etapa (bisel → aletas → voladizos → soportes) libera sus
   // temporales antes de la siguiente; si no, sus picos se suman.
   const mT = mark();
@@ -676,6 +678,34 @@ function addAidsRaw(D, P, pt, solidNative, normals, G) {
       const z0 = pt.id === 'base' ? D.floorTop : D.Hb + D.Hl - D.topT - fcI;
       Q = Q.subtract(prism(zone, z0 - 0.01, z0 + fcI + 0.01).translate([0, 0, D.z0 * (pt.id === 'base' ? 1 : 0)]).transform(pt.print));
       log(D, `${pt.id}: chaflán interior del extremo ${sx > 0 ? '+X' : '−X'} eliminado (sería un techo horizontal al inclinar)`);
+    }
+  }
+  // La banda lleva un chaflán de 45° hacia la pared (en la base por debajo,
+  // en la tapa por encima) para imprimirse plana. Inclinada, el del extremo
+  // que baja queda HORIZONTAL (600–900 mm² en el aire, 7–8 cm³ de soporte).
+  // Ahí la banda baja en escuadra hasta el pie del chaflán: su cara de abajo
+  // es horizontal en la caja y queda a 45° en la impresión, como el fondo.
+  // Solo se añade material fuera de la pared, en la esquina del extremo (sin
+  // mecánica: bisagras y cierres quedan en las caras largas).
+  const Qnf = Q;
+  if ((pt.id === 'base' && !D.gfFeet) || pt.id === 'lid') {
+    const isB = pt.id === 'base';
+    const pr = pt.print;
+    // z en la impresión inclinada de una dirección del marco nativo.
+    const dirZ = (v) => [0, 1, 2].reduce((acc, k) => acc + Rm[2 + 4 * k] * (pr[k] * v[0] + pr[4 + k] * v[1] + pr[8 + k] * v[2]), 0);
+    const zb = isB ? D.Hb - D.bandH : D.Hb + D.bandHl;
+    const zc = isB ? Math.max(0, zb - D.bo) : Math.min(D.Hb + D.Hl - (D.stack ? D.db : 0.5), zb + D.bo);
+    const xc = D.Li / 2 - Math.max(D.ri, D.cham || 0);
+    const spans = [...D.hinge.xs.map((x) => [x, D.hinge.len / 2]), ...D.latch.xs.map((x) => [x, D.latch.span / 2])];
+    for (const sx of [-1, 1]) {
+      if (Math.abs(zb - zc) < 0.05) break;
+      if (dirZ([sx / Math.SQRT2, 0, (isB ? -1 : 1) / Math.SQRT2]) > -Math.cos((50 * Math.PI) / 180)) continue;
+      if (spans.some(([x, h]) => sx * (x + sx * (h + 2)) > xc)) continue;
+      const half = CS().square([D.F + 10, 4 * D.Wi + 100], false).translate([sx > 0 ? xc : -xc - D.F - 10, -2 * D.Wi - 50]);
+      const ring = rrOffset(D, D.F).subtract(rrOffset(D, D.t - 0.01)).intersect(half);
+      const fill = prism(ring, Math.min(zb, zc), Math.max(zb, zc)).translate([0, 0, isB ? D.z0 : 0]);
+      Q = Q.add(fill.transform(pr));
+      log(D, `${pt.id}: banda en escuadra en el extremo ${sx > 0 ? '+X' : '−X'} (su chaflán sería un techo horizontal al inclinar)`);
     }
   }
   // Insertos: su borde de apoyo lleva un chaflán exterior (libra el del
@@ -717,7 +747,9 @@ function addAidsRaw(D, P, pt, solidNative, normals, G) {
   const axisLen = tilt.axis === 'X' ? bq.max[0] - bq.min[0] : bq.max[1] - bq.min[1];
   // Una placa fina (tapa interior) apoya en su canto: no se le hace bisel
   // (el de las paredes de la caja se la comería); la sujetan las aletas.
-  const cut = G.noCut ? { h: 0, width: G.wall } : contactCut(R0, zmin, axisLen, G.wall, D.lh);
+  // (La cavidad se busca sin la banda en escuadra: en una tapa baja, banda y
+  // pared encierran por las esquinas el aire de debajo y parecía la cavidad.)
+  const cut = G.noCut ? { h: 0, width: G.wall } : contactCut(R0, zmin, axisLen, G.wall, D.lh, Q === Qnf ? R0 : Qnf.transform(Rm));
   const zc = zmin + cut.h;
   let Q2 = Q;
   let symmetric = false;

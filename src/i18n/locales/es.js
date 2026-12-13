@@ -306,6 +306,7 @@ export default {
   'info.hull.stackChamfer': 'chaflán de apilado',
   'info.hull.band': 'banda',
   'info.hull.no': 'sin disimular',
+  'info.hull.tilted': 'inclinada, no se marca',
   'info.hullNone': 'Sin transiciones bruscas.',
   'info.snapped': (p, h) => `Ajustes: ${p.list}. `,
   'info.slicerNote': 'Las recomendaciones para el slicer van en el LEEME.',

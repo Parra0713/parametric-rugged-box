@@ -74,9 +74,10 @@ function bigHoleArea(cs, minArea) {
 /**
  * Recorta la arista inferior de la pieza inclinada `R` (z ≥ zmin).
  * @param axisLen longitud de la pieza a lo largo del eje de inclinación
+ * @param RB      sólido en el que buscar la cavidad (por defecto R)
  * @returns {h, width} altura del corte sobre zmin y ancho de la franja
  */
-export function contactCut(R, zmin, axisLen, t, lh) {
+export function contactCut(R, zmin, axisLen, t, lh, RB = R) {
   const target = Math.min(15, Math.max(6, 0.06 * axisLen));
   // (Cada corte se libera en cuanto se mide: son decenas de secciones.)
   const m0 = mark();
@@ -85,7 +86,7 @@ export function contactCut(R, zmin, axisLen, t, lh) {
   const minA = 2 * axisLen;
   let hBreach = 30;
   for (let h = 0.4; h < 30; h += 0.4) {
-    const breach = bigHoleArea(R.slice(zmin + h), minA) > 0;
+    const breach = bigHoleArea(RB.slice(zmin + h), minA) > 0;
     release(m0);
     if (breach) { hBreach = h; break; }
   }
@@ -528,7 +529,10 @@ export function overhangSupports(R, regions, lw, lh, opt = {}) {
   let solid = S.subtract(S.translate([0, 0, -2 * lh]).intersect(voids));
   // El vaciado puede dejar astillas sueltas sin volumen (a ras de la pieza):
   // fuera. (Los huecos interiores salen con volumen negativo: se quedan.)
+  // Se restan (compose con los huecos interiores, de volumen negativo, hace
+  // abortar a manifold 3.5: soportes enormes de 400 trozos lo provocaban).
   const bits = solid.decompose();
-  if (bits.some((p) => p.volume() >= 0 && p.volume() <= 2)) solid = M().compose(bits.filter((p) => p.volume() < 0 || p.volume() > 2));
+  const slivers = bits.filter((p) => { const v = p.volume(); return v >= 0 && v <= 2; });
+  if (slivers.length) solid = solid.subtract(M().compose(slivers));
   return { solid, volume: Math.round(solid.volume()), count: parts.length, fullVolume: Math.round(S.volume()) };
 }

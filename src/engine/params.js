@@ -436,7 +436,8 @@ export const SCHEMA = [
       ['auto', 'Automática según tamaño'], ['XS', 'XS — ultrapequeña (< 50 mm)'], ['S', 'S — pequeña'], ['M', 'M — mediana'], ['L', 'L — grande']],
       hint: 'Escala bisagras y cierres; automática elige XS por debajo de 50 mm exteriores' },
     { k: 'pinMode', label: 'Pasadores', type: 'select', options: [
-      ['auto', 'Automático'], ['filament', 'Trozo de filamento de 1,75 mm'], ['printed', 'Impresos (a presión)']] },
+      ['auto', 'Automático'], ['filament', 'Trozo de filamento de 1,75 mm'], ['printed', 'Impresos (a presión)']],
+      hint: 'Automático usa filamento en cajas pequeñas y en las que se imprimen inclinadas' },
     { k: 'hingeCount', label: 'Bisagras (0 = auto)', type: 'range', min: 0, max: 4, step: 1, unit: '', adv: true },
     { k: 'latchCount', label: 'Cierres (0 = auto)', type: 'range', min: 0, max: 4, step: 1, unit: '', adv: true },
     { k: 'clearance', label: 'Tolerancia de pasadores impresos', type: 'range', min: 0.05, max: 0.5, step: 0.025, unit: 'mm', cal: true, hint: 'Viene del perfil de calibración (pestaña Impresión)' },
@@ -612,7 +613,10 @@ export function derive(P) {
   const maxDim = Math.max(D.Lo, D.Wo);
   D.cls = P.sizeClass !== 'auto' ? P.sizeClass : maxDim < 50 ? 'XS' : maxDim < 90 ? 'S' : maxDim < 200 ? 'M' : 'L';
   const Mx = MECH[D.cls];
-  D.pinMode = P.pinMode !== 'auto' ? P.pinMode : D.cls === 'S' || D.cls === 'XS' ? 'filament' : 'printed';
+  // Inclinada (P._tilted, lo decide build): en automático, filamento. Nudillo
+  // y orejetas mucho más pequeños (L: radio 5.5 → 3.2 mm): menos saliente
+  // colgando de la pared a 45° y sin cabeza de pasador que montar en diagonal.
+  D.pinMode = P.pinMode !== 'auto' ? P.pinMode : D.cls === 'S' || D.cls === 'XS' || P._tilted ? 'filament' : 'printed';
   D.clr = P.clearance;
   D.ag = P.axialGap;
 
@@ -647,9 +651,15 @@ export function derive(P) {
   // exacta del agujero.
   D.capHoleD = r2(1.75 - 0.2 + D.holeComp);
   D.rk = r2(D.holeD / 2 + Math.max(Mx.rkWall ?? 2.2, D.pinD * 0.55));
+  // Distancia del eje a la banda (palanca): la del pasador impreso de la
+  // clase aunque el pasador sea de filamento (nudillo más pequeño). Más cerca,
+  // la raíz de la lengüeta se desplaza ~tl²/4a al abrir y en cajas M/L
+  // rozaba la ranura con holguras de junta justas.
+  D.rkLever = D.pinMode === 'filament' && (D.cls === 'M' || D.cls === 'L')
+    ? r2(Math.max(D.rk, Mx.pinD / 2 + clrAt(Mx.pinD) + Math.max(Mx.rkWall ?? 2.2, Mx.pinD * 0.55))) : D.rk;
 
   // Cierre (pasador propio)
-  D.latchPinMode = P.pinMode === 'filament' ? 'filament' : P.pinMode === 'printed' ? 'printed' : Mx.latchPin;
+  D.latchPinMode = P.pinMode === 'filament' ? 'filament' : P.pinMode === 'printed' ? 'printed' : P._tilted ? 'filament' : Mx.latchPin;
   if (D.latchPinMode === 'filament') { D.latchPinD = 1.75; D.latchHoleD = r2(1.75 + 2 * D.filClr); }
   else {
     D.latchPinD = Mx.latchPinD;
@@ -1174,7 +1184,7 @@ export function derive(P) {
   /* ---- Bisagra ---- */
   D.hGap = Mx.hGap ?? 0.5;
   D.yb = D.Wi / 2 + D.F;                     // cara trasera de la banda
-  D.ya = r2(D.yb + D.hGap + D.rk);
+  D.ya = r2(D.yb + D.hGap + D.rkLever);
   // Eje a la altura de la PUNTA de la lengüeta: al abrir, la lengüeta sale
   // casi vertical de la ranura (cinemática en hinge.js).
   D.za = r2(D.Hb - D.tl);
@@ -1413,7 +1423,7 @@ function gfFeetSize(P, cols, rows, t, on) {
  * ±X, bisagras en +Y y cierres en −Y. Es lo que ocupa sobre una placa base.
  */
 export function gfReach(D, Mx = {}) {
-  return { x: D.Li / 2 + D.F, yp: D.Wi / 2 + D.F + (Mx.hGap ?? D.hGap ?? 0.5) + 2 * D.rk, yn: D.sh + 1.2 };
+  return { x: D.Li / 2 + D.F, yp: D.Wi / 2 + D.F + (Mx.hGap ?? D.hGap ?? 0.5) + (D.rkLever ?? D.rk) + D.rk, yn: D.sh + 1.2 };
 }
 /**
  * ¿Apila con Gridfinity? Apilable con pies Gridfinity (se pone solo) o con
