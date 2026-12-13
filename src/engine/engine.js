@@ -26,7 +26,7 @@ import { baseInsert, lidInsert } from './insert.js';
 import { orgMech, orgPanel, orgCavity } from './organizer.js';
 import { ORG } from './orgLayout.js';
 import { transformVerts, hull2D, fitAngle, tiltChoose, rotatedExtent } from '../bedfit.js';
-import { fitsFlat } from '../optimizer.js';
+import { fitsFlat, footprint } from '../optimizer.js';
 import { contactCut, supportFins, wedgeVolume, rotAxis, invRigid, overhangRegions, overhangSupports } from './tilt.js';
 import { M as Msg } from '../i18n/msg.js';
 
@@ -962,6 +962,11 @@ export function build(P, svg, opt = {}) {
     P = { ...P, _tilted: true };
     D = derive(P);
   }
+  // ¿La TAPA irá inclinada? (Si no cabe ni inclinada, se queda plana: sus
+  // mejillas del cierre no deben llevar la forma para inclinada, que plana
+  // dejaría el retén colgando.) Misma huella, alto de la tapa.
+  D.tiltLid = !!D.tilted && P.printAids !== 'off' && tiltChoose(new Float32Array(footprint(D).flatMap(([x, y]) =>
+    [x, y, 0, x, y, D.Hl + D.bandHl])), { x: P.bedX - 4, y: P.bedY - 4, z: P.bedZ }, 'Y', { axes: ['Y'] }).ok;
   D.noAids = !!opt.noAids;               // ayudas solo si ya están en caché (entrega progresiva)
   const parts = [];
   const normals = opt.normals !== false;

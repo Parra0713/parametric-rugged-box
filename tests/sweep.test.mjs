@@ -269,6 +269,7 @@ for (const c of cases) {
 
   // Mismas cotas que usó el motor (si predijo impresión inclinada, con tiltAdd).
   const D = derive(r.D.tilted ? { ...P, _tilted: true } : P);
+  D.tiltLid = r.D.tiltLid;                 // mejillas de la tapa en cartela (lo decide el motor)
   const H = hinges(D), L = latches(D);
   const base = buildBase(D, P, H, L, []);
   const lid = buildLid(D, P, H, L, null, []).lid;

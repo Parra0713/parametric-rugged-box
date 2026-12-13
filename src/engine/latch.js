@@ -25,7 +25,7 @@
  *    de la tapa es un puente entre las mejillas (la tapa se imprime boca
  *    abajo) y el techo del hueco de la base es otro puente.
  */
-import { CS, M, poly, circle, teardrop, yzExtrude, unionAll } from './geo.js';
+import { CS, M, poly, circle, teardrop, yzExtrude, unionAll, prism } from './geo.js';
 
 const rect = (u0, u1, v0, v1) => poly([[u0, v0], [u1, v0], [u1, v1], [u0, v1]]);
 
@@ -55,13 +55,59 @@ function baseCheekProfile(D) {
   return p.intersect(rect(-sh - 1, u0 + 1, 0, Hb + 1));
 }
 
-/** Mejilla de la tapa. */
+/**
+ * Mejilla de la tapa. Si la tapa va inclinada sobre Y (`D.tiltLid`), su
+ * cara superior y la del extremo que baja quedan a 45° hacia abajo y se juntan en una arista horizontal que
+ * sale de la pared sin nada debajo (el slicer le pone soporte). Entonces la
+ * mejilla es una cartela: baja a 45° desde la pared (`cheekRamp`); el retén
+ * sigue entero.
+ */
 function lidCheekProfile(D) {
   const { sw, sh, zkt, hh, Hb, Hl } = D;
   const u0 = -(sw - 0.8);
   const zct = zkt + hh - 1.2;
-  const p = poly([[u0, Hb], [-sh, Hb], [-sh, zct], [u0, zct + (sh - sw + 0.3)]]);
-  return p.intersect(rect(-sh - 1, u0 + 1, Hb - 1, Hb + Hl - 0.01));
+  let p = poly([[u0, Hb], [-sh, Hb], [-sh, zct], [u0, zct + (sh - sw + 0.3)]])
+    .intersect(rect(-sh - 1, u0 + 1, Hb - 1, Hb + Hl - 0.01));
+  if (D.tiltLid) {
+    const { uw, zT } = cheekRamp(D);
+    p = p.intersect(poly([[u0 + 1, Hb - 1], [u0 + 1, zT], [-uw, zT], [-uw - (zT - Hb + 1), Hb - 1]]));
+  }
+  return p;
+}
+
+/** Rampa de las mejillas de la tapa inclinada: cara exterior de la pared y techo. */
+function cheekRamp(D) {
+  return { uw: D.Wi / 2 + D.t, zT: D.Hb + D.Hl - 0.01 };
+}
+
+/**
+ * Pie de las orejetas de la base inclinada. El fondo de cada orejeta y la
+ * cara de su extremo que baja (+X) quedan a 45° hacia abajo y se juntan en
+ * una arista horizontal que sale de la pared sin nada debajo. Una placa del
+ * alto del suelo del hueco del barril (`z0`: el barril pasa 1.2 mm por
+ * encima) une las dos orejetas, y en el extremo exterior una cuña igual de
+ * fina nace en la pared (1.5:1 en planta): la arista sube desde la pared.
+ * Queda por debajo del pasador: no estorba al montarlo.
+ */
+function lugFoot(D, a, b) {
+  const z0 = D.zp - D.rl - 1.2;
+  const h = Math.min(z0, 2);
+  if (h < 2 * D.lh) return null;
+  const { sw, sh, zp, rl } = D;
+  const u0 = -(sw - 0.8), uw = D.Wi / 2 + D.t;
+  // Borde exterior del fondo de la orejeta (su chaflán corta z = 0). En
+  // cajas altas no llega al fondo (acaba en chaflán contra la pared): no
+  // hay arista horizontal.
+  const zbo = zp - rl - 1.0, sl = (sh - sw + 0.3) / (sh - sw + 0.8);
+  if (zbo - (sh - sw + 0.3) >= 0) return null;
+  const uL = zbo > 0 ? sh - zbo / sl : sh;
+  if (uL - uw < 0.5) return null;
+  const plate = yzExtrude(baseCheekProfile(D).intersect(rect(-sh - 1, u0 + 1, -1, h)), a, b);
+  const xe = b + D.cheekW, xMax = D.Li / 2 - Math.max(D.ri, D.cham || 0);
+  const k = Math.min(1.5, (xMax - xe) / (uL - uw + 0.5));
+  if (k < 0.8) return plate;
+  const wedge = poly([[xe - 0.01, -(uw - 0.5)], [xe + k * (uL - uw + 0.5), -(uw - 0.5)], [xe - 0.01, -uL]]);
+  return unionAll([plate, prism(wedge, 0, h)]);
 }
 
 /** Retén: barra con chaflán de entrada en la arista exterior superior. */
@@ -101,7 +147,18 @@ export function latches(D) {
       lugs.push(yzExtrude(bc, x0, x1));
       lidCheeks.push(yzExtrude(lc, x0, x1));
     }
-    keepers.push(yzExtrude(kp, a - D.cheekW, b + D.cheekW));
+    if (D.tilted) lugs.push(lugFoot(D, a, b));
+    let keeper = yzExtrude(kp, a - D.cheekW, b + D.cheekW);
+    if (D.tiltLid) {
+      // Inclinada: el extremo +X del retén (el que baja) asoma de la cartela;
+      // su techo sería otra arista horizontal. Se recorta en planta (1.5:1)
+      // desde donde la rampa de la mejilla pasa por debajo de su techo.
+      const { uw, zT } = cheekRamp(D);
+      const uK = uw + (zT - D.zkt), uM = D.sh + 2, xe = b + D.cheekW, k = 1.5;
+      const wedge = poly([[xe + 1, -uK], [xe + 1, -uM], [xe - k * (uM - uK), -uM], [xe, -uK]]);
+      keeper = keeper.subtract(prism(wedge, D.Hb - 1, zT + 1));
+    }
+    keepers.push(keeper);
     holes.push(yzExtrude(teardrop(-D.sp, D.zp, D.latchHoleD / 2, true, D.seg), a - D.cheekW - 1, b + D.cheekW + 1));
     // Hueco para el barril bajo el fondo de la ranura (entre las mejillas).
     // Su techo, junto a la pared, se imprimía como un puente de ~14 mm entre

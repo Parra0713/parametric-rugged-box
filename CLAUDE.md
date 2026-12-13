@@ -217,7 +217,17 @@ prueba en `logs/test-all/`; opciones `--jobs=N`, `--sweep=N`, `--quick`,
   (los nervios del pie apilable, separados de la pared por su canal):
   quitarlas dejaba fondos planos que pedían soporte. Apilable: el bisel del
   borde superior de la tapa separaba la pared de las mejillas del cierre;
-  se rellena ese hueco (`cheekFill`). En automático,
+  se rellena ese hueco (`cheekFill`). Un bloque que sale de la pared con
+  cara plana arriba/abajo y extremo vertical forma, al inclinar, una QUILLA:
+  dos caras a 45° que se juntan en una arista horizontal en ménsula (Orca le
+  pone soporte aunque no haya islas). Por eso, si la tapa se inclina
+  (`D.tiltLid`, que predice `build` con la huella y el alto de la tapa: con
+  la caja demasiado grande para la cama se queda plana), sus mejillas del
+  cierre son cartelas a 45° desde la pared y el extremo +X del retén se
+  recorta en planta; y la base inclinada lleva `lugFoot` (latch.js): placa
+  bajo el hueco del barril que une las orejetas y cuña fina 1.5:1 en el
+  extremo exterior. Las pruebas que rehacen `latches(D)` copian
+  `D.tiltLid = r.D.tiltLid`. En automático,
   inclinada = pasadores de filamento (`P._tilted` en `derive`); en M/L con
   filamento el eje conserva la palanca del pasador impreso (`D.rkLever`):
   más cerca, la lengüeta rozaba la ranura al abrir con holguras justas. El
