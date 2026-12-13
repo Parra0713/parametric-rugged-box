@@ -126,6 +126,11 @@ prueba en `logs/test-all/`; opciones `--jobs=N`, `--sweep=N`, `--quick`,
 - Aletas: dientes de UNA línea que se quedan a `toothGap` (0.1) de la pieza;
   holgura medida en todo el grueso de la aleta; ni aleta ni pie tocan la
   huella de las 2 primeras capas (+ 1 línea); celosía con cuellos ≥ 4 líneas.
+  Regiones flotantes (aviso «floating regions» de Orca): la sombra se calcula
+  sobre la aleta ya recortada (`shadowBelow(Pw)`), solo se quitan rombos
+  ENTEROS de la celosía (los recortados dejaban puntas de nudo colgando),
+  los dientes se quedan solo si tocan su aleta y, de cada capa del pie, solo
+  los trozos que llegan a la cama.
 - Insertos inclinados: el chaflán de su borde de apoyo (y la pared que lo
   sigue por dentro) queda horizontal en un extremo; `addAidsRaw` quita esa
   ceja (rebaje / pared recta) en vez de soportarla.
@@ -201,11 +206,23 @@ prueba en `logs/test-all/`; opciones `--jobs=N`, `--sweep=N`, `--quick`,
   cabe, no se inclina (lo registra `D.log`). `addAidsRaw` adapta el extremo
   que baja: banda en escuadra (su chaflán sería un techo; `contactCut` busca
   la cavidad sin ese relleno, `RB`), sin chaflán interior, y con `D.tilted`
-  no hay ranura en V de contracción (`masked: 'tilted'`). En automático,
+  no hay ranura en V de contracción (`masked: 'tilted'`). La arista
+  exterior de esa banda en escuadra es una línea horizontal: la sostienen
+  columnas de 2 líneas cada ≤ 8 mm hasta el borde que apoya (apilable: se
+  queda el chaflán). Los nervios de pared y de esquina bajan a 45° salvo en
+  ese extremo (`downEndX`), donde llegan enteros a la cama. Si la mecánica
+  entra en la zona del bisel de los lados largos, solo se biselan los
+  extremos (la tira respetada colgaría). `anchorBevelTips` pone un pilar de
+  pocas capas bajo las puntas que empiezan en el aire en los primeros 3 mm
+  (los nervios del pie apilable, separados de la pared por su canal):
+  quitarlas dejaba fondos planos que pedían soporte. Apilable: el bisel del
+  borde superior de la tapa separaba la pared de las mejillas del cierre;
+  se rellena ese hueco (`cheekFill`). En automático,
   inclinada = pasadores de filamento (`P._tilted` en `derive`); en M/L con
   filamento el eje conserva la palanca del pasador impreso (`D.rkLever`):
   más cerca, la lengüeta rozaba la ranura al abrir con holguras justas. El
-  barrido exige 42–48° sobre Y y ≤ 500 mm³ de soportes en base y tapa.
+  barrido exige 42–48° sobre Y, ≤ 500 mm³ de soportes en base y tapa y
+  ninguna isla que empiece en el aire (≥ lw²/2) en pieza + ayudas.
 - **Holguras = perfil de la impresora** (`CAL_KEYS` en calib.js: filClr,
   clearance (Ø3), clearanceL (Ø5, se interpola por diámetro), tiltAdd,
   holeComp, sealClr, axialGap, stackClr, latchPre, insertTol, pocketTol).
@@ -463,7 +480,8 @@ comprueban las reglas firmes; un ajuste nuevo debe pasar ambos.
 2. Caja cerrada sin interferencias; apertura 0–180° y cierres 0–80° sin choques.
 3. Inclinada: 42–48° sobre Y, base y tapa sin soportes (≤ 500 mm³),
    mecánica intacta y sin voladizos > 50° sin soporte (insertos incluidos); ninguna ayuda se mete en la pieza y ninguna columna de soporte
-   pasa de 14 × su ancho (también con boquilla de 0.8 y capa de 0.4).
+   pasa de 14 × su ancho (también con boquilla de 0.8 y capa de 0.4); capa a
+   capa, ni la pieza ni sus ayudas tienen regiones flotantes.
 4. Apilable: asienta sin interferencia y bloquea ±0.6 mm en X e Y, también
    con bases poco profundas.
 5. Insertos: sin interferencia con la caja ni con el contenido.

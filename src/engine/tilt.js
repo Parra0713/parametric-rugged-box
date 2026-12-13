@@ -171,12 +171,15 @@ export function supportFins(R, axis, lw, lh, opt = {}) {
     const h = axis === 'X' ? pos : -pos;
     const P = Rs.slice(h);
     if (P.isEmpty()) continue;
-    const sh = shadowBelow(P);
     // La aleta tiene grueso: hacia los extremos redondeados de la pieza, la
     // sección a ±grueso/2 asoma más que la del plano central y la aleta se
-    // metía en ella. La holgura se mide contra todas.
+    // metía en ella. La holgura se mide contra todas, y la sombra (lo que
+    // queda bajo la pieza) también: con la sombra del plano central, la
+    // holgura de las otras secciones dejaba trozos de aleta colgando en el
+    // aire (OrcaSlicer: "floating regions").
     const at = (d) => Rs.slice(h + d);
     const Pw = P.add(at(-thick / 2 - gap)).add(at(-thick / 2)).add(at(thick / 2)).add(at(thick / 2 + gap));
+    const sh = shadowBelow(Pw);
     const keep = sh.subtract(Pw.offset(gap, 'Round', 2, 16));
     // Estabilidad sin desperdicio: basta con que las aletas lleguen un poco
     // más allá de la vertical del centro de masa (las caras a ≤ 45° se
@@ -211,9 +214,11 @@ export function supportFins(R, axis, lw, lh, opt = {}) {
       for (let u = ib.min[0] - pitch; u <= ib.max[0] + pitch; u += pitch)
         for (let v = ib.min[1] - pitch; v <= ib.max[1] + pitch; v += pitch)
           cells.push(CS().square([side, side], true).rotate(45).translate([u, v]));
-      const holesCs = CS().union(cells).intersect(inner);
-      const big = holesCs.decompose().filter((c) => c.area() > 12);
-      if (big.length) fin = fin.subtract(CS().union(big));
+      // Solo rombos ENTEROS: uno recortado por el marco se juntaba con su
+      // vecino y el nudo entre ambos quedaba como una punta hacia abajo en
+      // el aire. Entero, cada hueco tiene su techo a 45° y ningún nudo cuelga.
+      const full = cells.filter((c) => c.subtract(inner).area() < 1e-3);
+      if (full.length) fin = fin.subtract(CS().union(full));
     }
     // Dientes de contacto: tiras de 1 línea cada `pitch` mm que cruzan la
     // holgura hasta `contact` de la pieza (medida en su propio grueso).
@@ -226,7 +231,11 @@ export function supportFins(R, axis, lw, lh, opt = {}) {
       const band = Pw.offset(gap + 0.3, 'Round', 2, 16).subtract(Pt.offset(contact, 'Round', 2, 16));
       // Solo junto a la parte útil de la aleta (no dientes sueltos).
       teeth = band.intersect(CS().union(bars)).intersect(fin.offset(gap + 0.6, 'Square'));
-      if (teeth.isEmpty()) teeth = null;
+      // Solo los dientes que nacen SOBRE la aleta: uno al lado de su borde
+      // (donde se corta por el alcance) la toca de lado pero empieza más
+      // abajo, en el aire.
+      const own = teeth.decompose().filter((c) => !c.intersect(fin).isEmpty());
+      teeth = own.length ? CS().union(own) : null;
     }
     // Pie: dos capas, 6 mm de ancho total, bajo la aleta.
     const foot = fin.intersect(CS().square([pb.max[0] - pb.min[0] + 20, 2 * lh], false).translate([pb.min[0] - 10, 0]));
@@ -236,6 +245,12 @@ export function supportFins(R, axis, lw, lh, opt = {}) {
     if (teeth) s = s.add(prism(teeth, h - toothT / 2, h + toothT / 2));
     s = s.transform(back);
     if (botKeep) s = s.subtract(botKeep);
+    // Solo lo que nace en la cama: un diente o una astilla que la holgura
+    // deja suelta flotaría (OrcaSlicer: "floating regions").
+    const bits = s.decompose();
+    const keepB = bits.filter((c) => c.volume() > 0.5 && c.boundingBox().min[2] < 0.6 * lh);
+    if (keepB.length < bits.length) s = M().compose(keepB);
+    if (!keepB.length) continue;
     vol += s.volume();
     fins.push(s);
   }

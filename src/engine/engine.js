@@ -143,6 +143,47 @@ function wallRibZone(D) {
   return CS().union(strips).subtract(rrOffset(D, D.t - 0.3)).intersect(rrOffset(D, D.F + 0.01));
 }
 
+/**
+ * Puntas que el bisel de contacto deja en el aire. El bisel corta en
+ * diagonal lo que baja hasta la cama; si ahí hay salientes separados (los
+ * nervios del pie apilable entre sus ranuras, separados de la pared por su
+ * canal), la punta de cada uno queda
+ * una o dos capas por encima de todo: una región flotante para el slicer.
+ * Quitarla deja un fondo plano (otro voladizo que pide soporte); se le pone
+ * debajo un pilar de su misma huella, de pocas capas, que llega a la cama.
+ * Solo en los primeros 3 mm y sin tocar la mecánica. Marco inclinado (Rm),
+ * cama en z = zc.
+ */
+function anchorBevelTips(D, Q, Rm, zc, keep, id) {
+  const lh = D.lh;
+  const inv = invRigid(Rm);
+  let R = Q.transform(Rm), vol = 0, n = 0;
+  for (let pass = 0; pass < 8; pass++) {
+    let prev = R.slice(zc + lh / 2), found = null;
+    for (let z = zc + 1.5 * lh; z < zc + 3; z += lh) {
+      const sl = R.slice(z);
+      const lone = sl.decompose().filter((c) => c.area() > 0.01 && c.intersect(prev.offset(0.05)).isEmpty());
+      if (lone.length) { found = { z, lone }; break; }
+      prev = sl;
+    }
+    if (!found) break;
+    const post = prism(CS().union(found.lone), zc - 0.01, found.z);
+    if (keep && !post.transform(inv).intersect(keep).isEmpty()) break;
+    if (pass && vol > 2 * found.lone.length) break;           // no son puntas
+    vol += post.volume(); n = Math.max(n, found.lone.length);
+    R = R.add(post);
+  }
+  if (!vol) return Q;
+  log(D, `${id}: ${n} puntas del bisel apoyadas en la cama con pilares (${Math.round(vol * 10) / 10} mm³; empezarían en el aire)`);
+  return R.transform(inv);
+}
+
+/**
+ * Inclinada sobre Y, el extremo +X es el que BAJA (base y tapa: la tapa se
+ * voltea sobre X). Desde esta x empieza la esquina de ese extremo.
+ */
+function downEndX(D) { return D.Li / 2 - Math.max(D.ri, D.cham || 0); }
+
 /** Tubos libres a lo largo de los ejes de pasadores y tapones (se restan a los nervios). */
 function wallRibAxes(D) {
   const R = D.wallRibs;
@@ -201,14 +242,29 @@ function buildBase(D, P, H, L, report) {
   }
   for (const z of grooves) core = core.subtract(vGroove(D, t, z));
 
+  // Envolvente de los nervios (esquina y pared). Inclinada, el pie del nervio
+  // nace de la pared y sale a 45°: con todo su saliente hasta el fondo, su
+  // arista inferior quedaba horizontal y suelta (el chaflán de la pared la
+  // separa): una isla en el aire para el slicer.
+  // En el extremo que baja no: allí el pie a 45° sería un techo horizontal;
+  // baja entero hasta el borde que apoya en la cama.
+  const ribFoot = () => {
+    if (D.gfFeet) return unionAll([prism(rr(F), 0, chB), prism(rr(F), chB, Hb)]);
+    const flat = unionAll([frustum(rr(F - chB), 0, rr(F), chB), prism(rr(F), chB, Hb)]);
+    if (!D.tilted) return flat;
+    const h = Math.min(Hb, F - t + chB);
+    const xd = downEndX(D);
+    const side = (inDown) => prism(CS().square([400, 4 * D.Wo + 100], false).translate([inDown ? xd : xd - 400, -2 * D.Wo - 50]), -1, Hb + 1);
+    return unionAll([
+      unionAll([frustum(rr(F - h), 0, rr(F), h), prism(rr(F), h, Hb)]).intersect(side(false)),
+      flat.intersect(side(true)),
+    ]);
+  };
   // Frente 4: nervios de esquina (rompen la continuidad visual de cualquier
   // marca horizontal y protegen las esquinas en caídas).
   let bump = null;
   if (D.ribs) {
-    bump = unionAll([
-      D.gfFeet ? prism(rr(F), 0, chB) : frustum(rr(F - chB), 0, rr(F), chB),
-      prism(rr(F), chB, Hb),
-    ]).intersect(prism(cornerZones(D).subtract(rr(t - 0.3)), -1, Hb + 1));   // solo por fuera de la pared
+    bump = ribFoot().intersect(prism(cornerZones(D).subtract(rr(t - 0.3)), -1, Hb + 1));   // solo por fuera de la pared
     bump = onFeet(bump);
     for (const z of grooves) bump = bump.subtract(vGroove(D, F, z));
     core = core.add(bump);
@@ -217,10 +273,7 @@ function buildBase(D, P, H, L, report) {
   // Modo ahorro nervado: nervios verticales hasta la banda (misma envolvente).
   let rib = null;
   if (D.wallRibs) {
-    rib = unionAll([
-      D.gfFeet ? prism(rr(F), 0, chB) : frustum(rr(F - chB), 0, rr(F), chB),
-      prism(rr(F), chB, Hb),
-    ]).intersect(prism(wallRibZone(D), -1, Hb + 1)).subtract(wallRibAxes(D));
+    rib = ribFoot().intersect(prism(wallRibZone(D), -1, Hb + 1)).subtract(wallRibAxes(D));
     rib = onFeet(rib);
     for (const z of grooves) rib = rib.subtract(vGroove(D, F, z));
     core = core.add(rib);
@@ -361,10 +414,20 @@ function buildLid(D, P, H, L, svg, report) {
   // superior. Apilable: la tapa apoya en el marco de apilado y su cara
   // superior (rr(t − ce)) empieza a `hs` de la cama; el nervio debe bajar en
   // chaflán hasta ese contorno o queda en ménsula a 90°.
+  // (Inclinada, igual que en la base: el nervio acaba en la pared a 45°,
+  // salvo en el extremo que baja, donde llega entero a la cama.)
   const cr = D.stack ? F - (t - ce) : 0.5;
+  const crT = D.stack || D.tilted ? F - (t - ce) : 0.5;
+  const ribEnv = () => {
+    const env = (c) => unionAll([prism(rr(F), zB, zT - c), frustum(rr(F), zT - c, rr(F - c), zT)]);
+    if (crT === cr) return env(cr);
+    const xd = downEndX(D);
+    const side = (inDown) => prism(CS().square([400, 4 * D.Wo + 100], false).translate([inDown ? xd : xd - 400, -2 * D.Wo - 50]), zB - 1, zT + 1);
+    return unionAll([env(crT).intersect(side(false)), env(cr).intersect(side(true))]);
+  };
   let ribBump = null;
   if (D.ribs) {
-    let bump = unionAll([prism(rr(F), zB, zT - cr), frustum(rr(F), zT - cr, rr(F - cr), zT)])
+    let bump = ribEnv()
       .intersect(prism(cornerZones(D).subtract(rr(D.stack ? Math.max(0.05, t - ce - 0.3) : t - 0.3)), zB - 1, zT + 1));
     for (const z of grooves) bump = bump.subtract(vGroove(D, F, z));
     core = core.add(bump);
@@ -373,7 +436,7 @@ function buildLid(D, P, H, L, svg, report) {
 
   let wallRib = null;
   if (D.wallRibs) {
-    wallRib = unionAll([prism(rr(F), zB, zT - cr), frustum(rr(F), zT - cr, rr(F - cr), zT)])
+    wallRib = ribEnv()
       .intersect(prism(wallRibZone(D), zB - 1, zT + 1)).subtract(wallRibAxes(D));
     for (const z of grooves) wallRib = wallRib.subtract(vGroove(D, F, z));
     core = core.add(wallRib);
@@ -396,7 +459,19 @@ function buildLid(D, P, H, L, svg, report) {
     if (og.add) core = core.add(og.add);
     if (og.cut) core = core.subtract(og.cut);
   }
-  let lid = unionAll([core, H.lid, L.lidCheeks, L.keepers, ...tongues(D)]);
+  // Inclinada + apilable: el bisel del borde superior separa la pared de las
+  // mejillas del cierre en su último milímetro, y su esquina del extremo que
+  // baja empezaría en el aire. Se rellena ese hueco junto a cada mejilla.
+  let cheekFill = null;
+  if (D.stack && D.tilted) {
+    const w = D.latchW, y0 = -(D.Wi / 2 + t + 0.1), y1 = -(D.Wi / 2 + 0.3);
+    cheekFill = unionAll(D.latch.xs.flatMap((xc) => {
+      const a = xc - w / 2 - D.ag, b = xc + w / 2 + D.ag;
+      return [[a - D.cheekW, a], [b, b + D.cheekW]].map(([x0, x1]) =>
+        M().cube([x1 - x0, y1 - y0, ce + 1.5]).translate([x0, y0, zT - ce - 1.5 - 0.01]));
+    })).intersect(prism(rr(t), zB, zT));
+  }
+  let lid = unionAll([core, H.lid, L.lidCheeks, L.keepers, cheekFill, ...tongues(D)]);
   lid = lid.subtract(H.lidHoles);
   // Patrón/logo de la tapa (solo depende de su contorno y de sus ajustes):
   // se reutiliza entre reconstrucciones si no cambian.
@@ -680,13 +755,16 @@ function addAidsRaw(D, P, pt, solidNative, normals, G) {
       log(D, `${pt.id}: chaflán interior del extremo ${sx > 0 ? '+X' : '−X'} eliminado (sería un techo horizontal al inclinar)`);
     }
   }
-  // La banda lleva un chaflán de 45° hacia la pared (en la base por debajo,
-  // en la tapa por encima) para imprimirse plana. Inclinada, el del extremo
-  // que baja queda HORIZONTAL (600–900 mm² en el aire, 7–8 cm³ de soporte).
-  // Ahí la banda baja en escuadra hasta el pie del chaflán: su cara de abajo
-  // es horizontal en la caja y queda a 45° en la impresión, como el fondo.
-  // Solo se añade material fuera de la pared, en la esquina del extremo (sin
-  // mecánica: bisagras y cierres quedan en las caras largas).
+  // Extremo que BAJA. A 45°, su pared ya cuelga a 45°: nada que sobresalga
+  // de ella se sostiene solo. La banda lleva un chaflán de 45° hacia la pared
+  // (en la base por debajo, en la tapa por encima) para imprimirse plana;
+  // inclinada, el de ese extremo queda HORIZONTAL (600–900 mm² en el aire),
+  // y en escuadra su arista exterior es una línea horizontal suelta de lado a
+  // lado. Así que la banda baja en escuadra y la sostienen COLUMNAS finas
+  // cada ≤ 8 mm que llegan al borde que apoya en la cama: entre columnas, la
+  // arista es un puente corto.
+  // Solo se añade material fuera de la pared, en ese extremo (sin mecánica:
+  // bisagras y cierres quedan en las caras largas).
   const Qnf = Q;
   if ((pt.id === 'base' && !D.gfFeet) || pt.id === 'lid') {
     const isB = pt.id === 'base';
@@ -695,17 +773,25 @@ function addAidsRaw(D, P, pt, solidNative, normals, G) {
     const dirZ = (v) => [0, 1, 2].reduce((acc, k) => acc + Rm[2 + 4 * k] * (pr[k] * v[0] + pr[4 + k] * v[1] + pr[8 + k] * v[2]), 0);
     const zb = isB ? D.Hb - D.bandH : D.Hb + D.bandHl;
     const zc = isB ? Math.max(0, zb - D.bo) : Math.min(D.Hb + D.Hl - (D.stack ? D.db : 0.5), zb + D.bo);
-    const xc = D.Li / 2 - Math.max(D.ri, D.cham || 0);
+    const zE = isB ? 0 : D.Hb + D.Hl;                       // borde que apoya en la cama
+    const xc = downEndX(D);
     const spans = [...D.hinge.xs.map((x) => [x, D.hinge.len / 2]), ...D.latch.xs.map((x) => [x, D.latch.span / 2])];
+    const wP = r2(Math.max(1.2, 2 * D.lw)), pitch = Math.min(8, D.maxBridge - wP);
     for (const sx of [-1, 1]) {
       if (Math.abs(zb - zc) < 0.05) break;
       if (dirZ([sx / Math.SQRT2, 0, (isB ? -1 : 1) / Math.SQRT2]) > -Math.cos((50 * Math.PI) / 180)) continue;
       if (spans.some(([x, h]) => sx * (x + sx * (h + 2)) > xc)) continue;
       const half = CS().square([D.F + 10, 4 * D.Wi + 100], false).translate([sx > 0 ? xc : -xc - D.F - 10, -2 * D.Wi - 50]);
       const ring = rrOffset(D, D.F).subtract(rrOffset(D, D.t - 0.01)).intersect(half);
-      const fill = prism(ring, Math.min(zb, zc), Math.max(zb, zc)).translate([0, 0, isB ? D.z0 : 0]);
+      const ny = Math.ceil((D.Wo / 2 + D.F) / pitch);
+      const posts = ring.intersect(CS().union(Array.from({ length: 2 * ny + 1 }, (_, k) =>
+        CS().square([D.F + 20, wP], true).translate([sx * (xc + D.F / 2), (k - ny) * pitch]))));
+      const fill = unionAll([
+        prism(ring, Math.min(zb, zc), Math.max(zb, zc)),
+        posts.isEmpty() ? null : prism(posts, Math.min(zc, zE), Math.max(zc, zE)),
+      ]).translate([0, 0, isB ? D.z0 : 0]);
       Q = Q.add(fill.transform(pr));
-      log(D, `${pt.id}: banda en escuadra en el extremo ${sx > 0 ? '+X' : '−X'} (su chaflán sería un techo horizontal al inclinar)`);
+      log(D, `${pt.id}: banda en escuadra con columnas cada ${pitch} mm en el extremo ${sx > 0 ? '+X' : '−X'} (su chaflán sería un techo horizontal al inclinar)`);
     }
   }
   // Insertos: su borde de apoyo lleva un chaflán exterior (libra el del
@@ -776,14 +862,18 @@ function addAidsRaw(D, P, pt, solidNative, normals, G) {
     const keep = G.mech ? mechanicsKeepOut(D, pt.print, bq) : null;
     const big = 4 * Math.max(bq.max[0] - bq.min[0], bq.max[1] - bq.min[1], bq.max[2] - bq.min[2]) + 100;
     const cube = M().cube([big, big, big], true).translate([(bq.min[0] + bq.max[0]) / 2, (bq.min[1] + bq.max[1]) / 2, (bq.min[2] + bq.max[2]) / 2]);
-    for (const [ni, Ci] of sides) {
-      const off = ni[0] * Ci[0] + ni[1] * Ci[1] + ni[2] * Ci[2] + s0;
-      // Región que se elimina = lado negativo del plano, menos la mecánica.
-      let cutter = cube.trimByPlane([-ni[0], -ni[1], -ni[2]], -off);
-      if (keep) cutter = cutter.subtract(keep);
-      Q2 = Q2.subtract(cutter);
-    }
+    const cutterOf = ([ni, Ci]) => cube.trimByPlane([-ni[0], -ni[1], -ni[2]], -(ni[0] * Ci[0] + ni[1] * Ci[1] + ni[2] * Ci[2] + s0));
+    // El apoyo está en los extremos X; el bisel de los lados largos es por
+    // simetría. Si la mecánica se mete en su zona, lo que se respeta queda
+    // como una tira sin biselar que sobresale del bisel, y su punta del lado
+    // que baja es una arista horizontal en el aire: entonces esos dos lados
+    // no se biselan.
+    let longOk = true;
+    if (keep) for (const sd of sides.slice(2)) if (Q.intersect(cutterOf(sd)).intersect(keep).volume() > 0.05) longOk = false;
+    if (!longOk) log(D, `${pt.id}: bisel solo en los extremos (la mecánica llega a la zona del de los lados largos)`);
+    for (const sd of longOk ? sides : sides.slice(0, 2)) Q2 = Q2.subtract(cutterOf(sd));
     if (!sides.length) Q2 = Q.trimByPlane(n, zc);
+    Q2 = anchorBevelTips(D, Q2, Rm, zc, keep, pt.id);
     symmetric = sides.length > 0;
     // El bisel es parte del diseño: vuelve al marco nativo (ensamblaje y STL).
     const native = Q2.transform(invRigid(pt.print));

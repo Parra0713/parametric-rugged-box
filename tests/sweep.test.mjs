@@ -35,6 +35,22 @@ import { pinChecks, bridgeChecks, mechChecks, thicknessChecks, printFitChecks } 
 import { tm } from '../src/i18n/index.js';
 
 await init(Module);
+
+/** Islas que empiezan en el aire, capa a capa (como el aviso de OrcaSlicer). Menos de media línea al cuadrado no se extruye. */
+function floating(S, lh, lw) {
+  const out = [];
+  const top = S.boundingBox().max[2];
+  let prev = S.slice(lh / 2);
+  for (let z = 1.5 * lh; z < top; z += lh) {
+    const s = S.slice(z);
+    for (const isl of s.decompose()) {
+      if (isl.area() < (lw * lw) / 2 || !isl.intersect(prev.offset(0.05)).isEmpty()) continue;
+      out.push({ z: +z.toFixed(2), a: +isl.area().toFixed(2) });
+    }
+    prev = s;
+  }
+  return out;
+}
 const { hinges, latches, buildBase, buildLid } = _internal;
 
 const args = Object.fromEntries(process.argv.slice(2).map((a) => { const [k, v] = a.replace(/^--/, '').split('='); return [k, v ?? true]; }));
@@ -287,6 +303,11 @@ for (const c of cases) {
     // de las esquinas del bisel de apilado.
     check(pt.tilt.alpha >= 42 && pt.tilt.alpha <= 48 && pt.tilt.axis === 'Y', `${pt.name}: ${pt.tilt.alpha}° sobre ${pt.tilt.axis} (42–48° sobre Y)`);
     check((pt.tilt.ovVol ?? 0) <= 500, `${pt.name}: soportes ${pt.tilt.ovVol ?? 0} mm³ (≤ 500: se sostiene sola)`);
+    // Sin regiones flotantes (aviso de OrcaSlicer "floating regions"): en
+    // ninguna capa aparece un trozo que no toque nada de la capa de abajo,
+    // ni en la pieza ni en sus ayudas.
+    const fl = floating(helper ? R.add(helper) : R, D.lh, D.lw);
+    check(!fl.length, `${pt.name} + ayudas: sin regiones flotantes${fl.length ? ` (${fl.slice(0, 3).map((f) => `${f.a} mm² a z ${f.z}`).join(', ')})` : ''}`);
   }
   // Ayudas de toda pieza inclinada (también insertos): no se meten en la
   // pieza (se soldarían: cicatriz al quitarlas), las columnas de soporte no
