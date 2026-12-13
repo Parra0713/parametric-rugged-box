@@ -268,6 +268,8 @@ export default {
   's.supports.finSpacing': 'Шаг рёбер поддержки (0 = авто)',
   's.supports.finReach': 'Вынос ребра (0 = авто)',
   's.supports.toothPitch': 'Шаг зубцов ребра',
+  's.supports.toothGap': 'Зазор зубцов ребра',
+  's.supports.toothGap.hint': 'Больше зазор — легче снять; при 0 зубцы касаются детали',
   's.supports.finGap': 'Зазор ребра (0 = авто)',
 
   'g.finish': 'Отделка (линия усадки)',

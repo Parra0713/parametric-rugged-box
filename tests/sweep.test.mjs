@@ -104,6 +104,8 @@ cases.push({ name: 'perfil holgado S filamento', p: { innerL: 60, innerW: 40, ba
 cases.push({ name: 'perfil justo M impresos + inserto', p: { pinMode: 'printed', insertMode: 'blank', ...TIGHT } });
 cases.push({ name: 'perfil justo XS', p: { innerL: 25, innerW: 25, baseDepth: 12, lidDepth: 5, ...TIGHT } });
 cases.push({ name: 'perfil holgado L inclinada', p: { innerL: 210, innerW: 160, baseDepth: 40, lidDepth: 15, ...LOOSE } });
+// Boquilla de 0.8 y capa de 0.4: holguras y anchos de las ayudas a escala.
+cases.push({ name: 'boquilla 0,8 L inclinada con insertos', p: { innerL: 230, innerW: 150, baseDepth: 40, lidDepth: 20, insertMode: 'pockets', lidMode: 'pockets', contentPolys: [ellipse(230, 150)], lineWidth: 0.8, layerH: 0.4 } });
 cases.push({ name: 'perfil justo L inclinada', p: { innerL: 230, innerW: 150, baseDepth: 40, lidDepth: 15, ...TIGHT } });
 // Organizador en la tapa: toda la mecánica de la caja debe seguir intacta.
 cases.push({ name: 'organizador herramienta 6×3 una tapa', p: { innerL: 205, innerW: 100, baseDepth: 30, lidMode: 'org', orgCols: 6, orgRows: 3, orgMinL: 33, orgMinW: 32, orgDepth: 26 } });
@@ -274,6 +276,33 @@ for (const c of cases) {
     const left = overhangRegions(R, helper, { angle: 52, step: D.lh, lw: D.lw, minArea: 4, helperGap: Math.max(0.4, D.lh * 1.5, P.finGap || 0) });
     const area = left.reduce((s, x) => s + x.area, 0);
     check(area < 20, `${pt.name}: voladizo sin soporte restante ${area.toFixed(0)} mm²`);
+  }
+  // Ayudas de toda pieza inclinada (también insertos): no se meten en la
+  // pieza (se soldarían: cicatriz al quitarlas), las columnas de soporte no
+  // son esbeltas (alto ≤ 14 × ancho: las finas caían a mitad de impresión) y
+  // los insertos quedan sin voladizos sueltos.
+  for (const pt of r.parts) {
+    if (!pt.tilt || !pt.aids.length) continue;
+    const R = toMan(pt.mesh, pt.print);
+    for (const a of pt.aids) {
+      const A = toMan(a.mesh);
+      const v = A.intersect(R).volume();
+      check(v < 0.5, `${pt.name}: ${a.name} sin solaparse con la pieza (${v.toFixed(2)} mm³)`);
+      if (!/^Soportes/.test(a.name)) continue;
+      let worst = 0;
+      for (const c of A.decompose()) {
+        if (c.volume() < 1) continue;                     // huecos internos del aligerado y astillas sin volumen
+        const b = c.boundingBox(), w = Math.min(b.max[0] - b.min[0], b.max[1] - b.min[1]);
+        worst = Math.max(worst, (b.max[2] - b.min[2]) / Math.max(w, 1e-3));
+      }
+      check(worst <= 14, `${pt.name}: columnas de soporte no esbeltas (alto/ancho ${worst.toFixed(1)})`);
+    }
+    if (pt.id === 'insert' || pt.id === 'insertLid') {
+      const helper = M().union(pt.aids.map((x) => toMan(x.mesh)));
+      const left = overhangRegions(R, helper, { angle: 52, step: D.lh, lw: D.lw, minArea: 4, helperGap: Math.max(0.4, D.lh * 1.5, P.finGap || 0) });
+      const area = left.reduce((s, x) => s + x.area, 0);
+      check(area < 20, `${pt.name}: voladizo sin soporte restante ${area.toFixed(0)} mm²`);
+    }
   }
 
   // Apilable (clásico o Gridfinity: la caja de arriba asienta sobre sus pies).

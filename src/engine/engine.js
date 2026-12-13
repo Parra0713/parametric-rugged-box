@@ -464,10 +464,12 @@ function earsDetached(D, xyz, foot) {
   const body = discs.subtract(foot.offset(gap, 'Round', 2, 16));
   // Puentes: cortos y perpendiculares al contorno de la pieza, en la esquina
   // y a ±5 mm de ella a lo largo del contorno; cruzan la ranura con 0.8 mm
-  // de solape en la pieza y en la oreja.
+  // de solape en la oreja y solo media línea en la pieza (con 0.8 mm se
+  // fundían con el perímetro y dejaban marca en la arista de abajo).
   const fb = foot.bounds();
   const cx = (fb.min[0] + fb.max[0]) / 2, cy = (fb.min[1] + fb.max[1]) / 2;
-  const ring = foot.offset(gap + 0.8, 'Round', 2, 16).subtract(foot.offset(-0.8, 'Round', 2, 16));
+  const ov = Math.max(0.25, D.lw / 2);
+  const ring = foot.offset(gap + 0.8, 'Round', 2, 16).subtract(foot.offset(-ov, 'Round', 2, 16));
   const polys = foot.toPolygons();
   const area = (q) => q.reduce((acc, [x, y], i) => { const [u, v] = q[(i + 1) % q.length]; return acc + x * v - u * y; }, 0) / 2;
   const outer = polys.reduce((m, q) => (Math.abs(area(q)) > Math.abs(area(m)) ? q : m), polys[0]);
@@ -532,7 +534,7 @@ function clipToBed(cs2d, hull, angle, bedX, bedY) {
 // patrón de la tapa ya no recalcula los soportes de la base, y volver a un
 // valor anterior es instantáneo.
 const aidsMemo = new Map();
-const AID_KEYS = ['printAids', 'bedX', 'bedY', 'bedZ', 'finSpacing', 'finReach', 'toothPitch', 'finGap',
+const AID_KEYS = ['printAids', 'bedX', 'bedY', 'bedZ', 'finSpacing', 'finReach', 'toothPitch', 'toothGap', 'finGap',
   'overhangSupports', 'overhangAngle', 'supportPitch'];
 
 /** Huella FNV‑1a de una malla (posiciones/normales y triángulos). */
@@ -658,6 +660,7 @@ function addAidsRaw(D, P, pt, solidNative, normals, G) {
   const mT = mark();
   const Rm = rotAxis(tilt.axis, tilt.alpha);
   let Q = solidNative().transform(pt.print);
+  const Qin = Q;
   // El chaflán interior anti línea de contracción (45°) del extremo que sube
   // queda HORIZONTAL al inclinar 45° (techo en el aire). Inclinada, las capas
   // ya no son paralelas al fondo, así que ese chaflán no aporta nada: se
@@ -673,6 +676,39 @@ function addAidsRaw(D, P, pt, solidNative, normals, G) {
       const z0 = pt.id === 'base' ? D.floorTop : D.Hb + D.Hl - D.topT - fcI;
       Q = Q.subtract(prism(zone, z0 - 0.01, z0 + fcI + 0.01).translate([0, 0, D.z0 * (pt.id === 'base' ? 1 : 0)]).transform(pt.print));
       log(D, `${pt.id}: chaflán interior del extremo ${sx > 0 ? '+X' : '−X'} eliminado (sería un techo horizontal al inclinar)`);
+    }
+  }
+  // Insertos: su borde de apoyo lleva un chaflán exterior (libra el del
+  // fondo de la caja) y la pared lo sigue con su grueso, así que por dentro
+  // se inclina hacia el hueco. Los dos quedan arriba en la impresión y, al
+  // inclinar 45°, en un extremo uno de ellos queda HORIZONTAL: una ceja de
+  // 3–4 mm en lo más alto de la pieza que pedía un muro de soporte de toda la
+  // altura (~180 mm, cientos de gramos). Ahí se quita el material de esa ceja
+  // (solo se quita: libra lo mismo) y las caras nuevas quedan a 45°.
+  if (pt.id === 'insert' || pt.id === 'insertLid') {
+    const fc = pt.id === 'insert' ? D.fc : D.fcl;
+    const tol = P.insertTol ?? 0.3;
+    const fcE = fc > 0 ? fc + tol : 0;
+    if (fcE > 0) {
+      const bQ = Q.boundingBox(), hx = D.Li / 2 - tol, zT = bQ.max[2], wT = 2 * D.lw;
+      const flat = (nx, nz) => (Rm[2] * nx + Rm[10] * nz) / Math.SQRT2 < -Math.cos((50 * Math.PI) / 180);
+      const cut = (a, b, what) => {
+        Q = Q.subtract(M().cube([b - a, bQ.max[1] - bQ.min[1] + 2, fcE + 1.01]).translate([a, bQ.min[1] - 1, zT - fcE - 0.01]));
+        log(D, `${pt.id}: ${what} (quedaría horizontal al inclinar)`);
+      };
+      for (const sx of [-1, 1]) {
+        const end = sx > 0 ? '+X' : '−X';
+        // Chaflán exterior, n = (sx, 0, 1)/√2 en el marco de impresión: rebaje en escuadra.
+        if (flat(sx, 1)) {
+          if (sx > 0) cut(hx - fcE - 0.05, hx + 1, `rebaje en vez de chaflán en el extremo ${end}`);
+          else cut(-hx - 1, -hx + fcE + 0.05, `rebaje en vez de chaflán en el extremo ${end}`);
+        }
+        // Cara interior de la pared, n = (−sx, 0, −1)/√2: pared recta por dentro.
+        if (flat(-sx, -1)) {
+          if (sx > 0) cut(hx - wT - fcE - 0.05, hx - wT + 0.01, `pared recta por dentro en el extremo ${end}`);
+          else cut(-hx + wT - 0.01, -hx + wT + fcE + 0.05, `pared recta por dentro en el extremo ${end}`);
+        }
+      }
     }
   }
   const R0 = Q.transform(Rm);
@@ -720,6 +756,10 @@ function addAidsRaw(D, P, pt, solidNative, normals, G) {
     // El bisel es parte del diseño: vuelve al marco nativo (ensamblaje y STL).
     const native = Q2.transform(invRigid(pt.print));
     Object.assign(pt, { mesh: toMesh(native, normals), volume: Math.round(native.volume()), tris: native.numTri() });
+  } else if (Q !== Qin) {
+    // Sin bisel pero con chaflanes retocados: también van al STL.
+    const native = Q.transform(invRigid(pt.print));
+    Object.assign(pt, { mesh: toMesh(native, normals), volume: Math.round(native.volume()), tris: native.numTri() });
   }
   const R = Q2.transform(Rm).translate([0, 0, -zc]);
   R.numTri();                              // evaluada: ya no depende del árbol del bisel
@@ -727,7 +767,7 @@ function addAidsRaw(D, P, pt, solidNative, normals, G) {
   const mF = mark();
   pt.print = mul(mul(T(0, 0, -zc), Rm), pt.print);
   const fins = P.printAids === 'nofins' ? null : supportFins(R, tilt.axis, D.lw, D.lh, {
-    spacing: P.finSpacing, reach: P.finReach, pitch: P.toothPitch, gap: P.finGap,
+    spacing: P.finSpacing, reach: P.finReach, pitch: P.toothPitch, gap: P.finGap, contact: P.toothGap,
   });
   pt.tilt = {
     ...tilt, cut: Math.round(cut.h * 100) / 100, contact: cut.width, symmetric,
@@ -1146,7 +1186,7 @@ let baseCache = null;
 const LID_ONLY = new Set(['orgDepth', 'orgScoop', 'pattern', 'relief', 'patternDepth', 'patternSize', 'patternRib',
   'patternMargin', 'stripeAngle', 'patternSeed', 'svgSize', 'svgRotate', 'svgOffsetX', 'svgOffsetY',
   'top', 'lidDepth', 'lidMin', 'bedPreset', 'bedX', 'bedY', 'bedZ', 'printAids', 'aidsInPart',
-  'finSpacing', 'finReach', 'toothPitch', 'finGap', 'overhangSupports', 'overhangAngle', 'supportPitch',
+  'finSpacing', 'finReach', 'toothPitch', 'toothGap', 'finGap', 'overhangSupports', 'overhangAngle', 'supportPitch',
   'insertLid', 'orgDepth', 'orgScoop', 'insertH', 'insertTol', 'pocketTol', 'insertDeck', 'fingerCount', 'fingerD',
   'fingerPos', 'holeComp', 'contentPolys', 'contentObjects', 'objClearance', 'objRotate', 'objSpacing', 'objRotateAllow', 'contentFit']);
 // (`insertMode` ya no está: 'org' pone compartimentos en la base. Con
@@ -1168,7 +1208,7 @@ let gfTopCache = null;           // rejilla Gridfinity de la tapa (misma clave q
 const NOT_LID = new Set(['insertMode', 'insertH', 'insertTol', 'pocketTol', 'insertDeck', 'fingerCount', 'fingerD',
   'fingerPos', 'contentPolys', 'contentObjects', 'objClearance', 'objRotate', 'objSpacing', 'objRotateAllow', 'contentFit',
   'orgBCols', 'orgBRows', 'orgBMinL', 'orgBMinW', 'orgBDepth', 'orgBCover', 'orgBScoop',
-  'aidsInPart', 'finSpacing', 'finReach', 'toothPitch', 'finGap', 'overhangSupports', 'overhangAngle', 'supportPitch']);
+  'aidsInPart', 'finSpacing', 'finReach', 'toothPitch', 'toothGap', 'finGap', 'overhangSupports', 'overhangAngle', 'supportPitch']);
 function lidKey(P, normals, svg) {
   const o = {};
   for (const k of Object.keys(P).sort()) if (!NOT_LID.has(k)) o[k] = P[k];

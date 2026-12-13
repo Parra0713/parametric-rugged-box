@@ -139,6 +139,18 @@ export function supportFins(R, axis, lw, lh, opt = {}) {
   const thick = 2 * lw;                 // 2 líneas
   const gap = opt.gap > 0 ? opt.gap : Math.max(0.25, lh * 1.5); // holgura con la pieza
   const pitch = opt.pitch > 0 ? opt.pitch : 6;
+  // Dientes de UNA línea que se quedan a `contact` de la pieza, sin solaparla:
+  // el laminador los arrima lo justo para sujetar y se separan limpios. (Antes
+  // eran del grueso de la aleta y entraban 0.05 mm en la pieza: se soldaban.)
+  const toothT = lw;
+  const contact = Math.max(0, Math.min(opt.contact ?? 0.1, gap - 0.1));
+  // Huella de las dos primeras capas de la pieza con un margen de una línea:
+  // ni el pie ni la aleta la tocan (se fundían con el bisel de apoyo y
+  // dejaban una cicatriz en la cara que apoya). Se crea antes de la primera
+  // marca: sobrevive a las liberaciones del bucle.
+  const gapB = Math.max(0.5, lw);
+  const bot = R.slice(lh / 2).add(R.slice(1.5 * lh)).offset(gapB, 'Round', 2, 16);
+  const botKeep = bot.isEmpty() ? null : prism(bot, -1, 2 * lh + 0.01);
   const reachF = opt.reach > 0 ? opt.reach / 100 : null;   // null = hasta el centro de masa
   // Transformación que lleva el plano de la aleta a "horizontal" para cortar:
   //  eje X → planos x = cte → (x,y,z)→(y,z,x) ; eje Y → (x,y,z)→(x,z,−y).
@@ -159,7 +171,12 @@ export function supportFins(R, axis, lw, lh, opt = {}) {
     const P = Rs.slice(h);
     if (P.isEmpty()) continue;
     const sh = shadowBelow(P);
-    const keep = sh.subtract(P.offset(gap, 'Round', 2, 16));
+    // La aleta tiene grueso: hacia los extremos redondeados de la pieza, la
+    // sección a ±grueso/2 asoma más que la del plano central y la aleta se
+    // metía en ella. La holgura se mide contra todas.
+    const at = (d) => Rs.slice(h + d);
+    const Pw = P.add(at(-thick / 2 - gap)).add(at(-thick / 2)).add(at(thick / 2)).add(at(thick / 2 + gap));
+    const keep = sh.subtract(Pw.offset(gap, 'Round', 2, 16));
     // Estabilidad sin desperdicio: basta con que las aletas lleguen un poco
     // más allá de la vertical del centro de masa (las caras a ≤ 45° se
     // sostienen solas). El material de una aleta crece con el cuadrado de su
@@ -180,11 +197,16 @@ export function supportFins(R, axis, lw, lh, opt = {}) {
     let fin = keep.intersect(reach).offset(-0.5, 'Square').offset(0.5, 'Square');
     if (fin.isEmpty()) continue;
     // Aligerado en celosía (diagonales a 45°: se imprimen sin puentes):
-    // se conserva un marco de 2.5 mm y el borde superior completo.
-    const inner = fin.offset(-2.5, 'Square');
+    // se conserva un marco y el borde superior completo. Cada capa corta la
+    // celosía en horizontal: entre dos rombos vecinos quedan `node` mm (antes,
+    // con rombos de 8 cada 12, 0.7 mm: menos de una línea con boquilla de
+    // 0.6–0.8, y la aleta se partía por esos cuellos).
+    const frame = Math.max(2.5, 3 * lw);
+    const inner = fin.offset(-frame, 'Square');
     if (!inner.isEmpty()) {
       const ib = inner.bounds(), cells = [];
-      const pitch = 12, side = 8;
+      const node = Math.max(2.5, 4 * lw);
+      const pitch = 12 * Math.max(1, lw / 0.6), side = (pitch - node) / Math.SQRT2;
       for (let u = ib.min[0] - pitch; u <= ib.max[0] + pitch; u += pitch)
         for (let v = ib.min[1] - pitch; v <= ib.max[1] + pitch; v += pitch)
           cells.push(CS().square([side, side], true).rotate(45).translate([u, v]));
@@ -192,24 +214,29 @@ export function supportFins(R, axis, lw, lh, opt = {}) {
       const big = holesCs.decompose().filter((c) => c.area() > 12);
       if (big.length) fin = fin.subtract(CS().union(big));
     }
-    // Dientes de contacto: tiras de 1 línea cada 6 mm que cruzan la holgura.
+    // Dientes de contacto: tiras de 1 línea cada `pitch` mm que cruzan la
+    // holgura hasta `contact` de la pieza (medida en su propio grueso).
     const pb = P.bounds();
     const bars = [];
     for (let u = Math.ceil(pb.min[0] / pitch) * pitch; u <= pb.max[0]; u += pitch) bars.push(CS().square([lw, pb.max[1] + 5], false).translate([u - lw / 2, 0]));
-    if (bars.length) {
-      // Franja de la holgura (con 0.05 mm de solape con la pieza) solo junto a
-      // la envolvente inferior.
-      const band = P.offset(gap + 0.05, 'Round', 2, 16).subtract(P.offset(-0.05, 'Round', 2, 16));
+    let teeth = null;
+    if (bars.length && contact < gap) {
+      const Pt = P.add(at(-toothT / 2)).add(at(toothT / 2));
+      const band = Pw.offset(gap + 0.3, 'Round', 2, 16).subtract(Pt.offset(contact, 'Round', 2, 16));
       // Solo junto a la parte útil de la aleta (no dientes sueltos).
-      fin = fin.add(band.intersect(CS().union(bars)).intersect(fin.offset(gap + 0.6, 'Square')));
+      teeth = band.intersect(CS().union(bars)).intersect(fin.offset(gap + 0.6, 'Square'));
+      if (teeth.isEmpty()) teeth = null;
     }
     // Pie: dos capas, 6 mm de ancho total, bajo la aleta.
     const foot = fin.intersect(CS().square([pb.max[0] - pb.min[0] + 20, 2 * lh], false).translate([pb.min[0] - 10, 0]));
     const finSolid = prism(fin, h - thick / 2, h + thick / 2);
     const footSolid = prism(foot.offset(1.5, 'Square').intersect(CS().square([1e4, 2 * lh], false).translate([-5e3, 0])), h - 3, h + 3);
-    const s = finSolid.add(footSolid);
+    let s = finSolid.add(footSolid);
+    if (teeth) s = s.add(prism(teeth, h - toothT / 2, h + toothT / 2));
+    s = s.transform(back);
+    if (botKeep) s = s.subtract(botKeep);
     vol += s.volume();
-    fins.push(s.transform(back));
+    fins.push(s);
   }
   release(m0, fins);
   if (!fins.length) return null;
@@ -246,55 +273,151 @@ export function wedgeVolume(R, lh) {
  * Se corta como el slicer: una sección por capa (step = altura de capa), a
  * media altura de cada capa. Con un paso mayor, un voladizo más bajo que el
  * paso caía entre dos cortes y el slicer lo marcaba aunque aquí pasara.
- * Las astillas más estrechas que media línea (lw/2) se ignoran: el slicer
- * las cubre con el solape de la línea y suelen ser ruido del teselado.
+ * Cada capa deja TIRAS (lo que sobresale de la anterior más de
+ * step·tan θ). En una cara algo más tendida que θ son muy finas (a 55° y
+ * capa de 0.4, 0.1 mm): antes se borraban como astillas (< lw/2) y la cara
+ * entera quedaba sin soporte. Ahora solo se quita el ruido del teselado y las
+ * tiras se agrupan en ZONAS (capas seguidas que se tocan); lo que cuenta es la
+ * zona entera:
+ *  - una zona que empieza en el aire (isla) siempre se soporta;
+ *  - un labio pegado a la pieza más estrecho que `lipW` (≈ 2 líneas, ≥ 1.5 mm) se
+ *    imprime solo: p. ej. el reborde de 0.8 mm de las celdas del patrón de la
+ *    tapa, que generaba columnas de 145 mm para sostener una ceja de 2 capas;
+ *  - menos de `minArea` mm² en toda la zona, tampoco.
  * @param R       sólido en orientación de impresión (z ≥ 0)
  * @param helper  sólido que ya da soporte (aletas), o null
  * Las ayudas (aletas, soportes) se separan de la pieza a propósito para que
  * se desprendan (`helperGap`, en vertical y en horizontal): su capa de debajo
  * cuenta como apoyo a través de esa holgura, como el «top Z distance» de los
  * soportes del slicer.
- * @param opt     { step: altura de capa, lw: ancho de línea, angle, minArea, helperGap }
+ * @param opt     { step: altura de capa, lw: ancho de línea, angle, minArea, helperGap, lipW }
  * @returns [{ z (base de la capa del voladizo), region: CrossSection, area }]
  */
 export function overhangRegions(R, helper, opt = {}) {
   const step = opt.step || 0.2;
-  const sliver = (opt.lw || 0.45) / 4;     // radio de limpieza: quita lo de < lw/2 de ancho
+  const lw = opt.lw || 0.45;
+  const noise = 0.02;                       // radio de limpieza: solo ruido del teselado
   const tanT = Math.tan(((opt.angle || 50) * Math.PI) / 180);
-  const minA = opt.minArea || 3;            // mm²: menos es una punta que el slicer cubre con un puente corto ("remove small overhangs")
+  const minA = opt.minArea || 3;            // mm² por zona: menos es una punta que el slicer cubre con un puente corto ("remove small overhangs")
+  const lipW = opt.lipW ?? Math.max(1.5, 2 * lw);
   const bb = R.boundingBox();
   const g = helper ? Math.max(0, opt.helperGap || 0) : 0;
-  const out = [];
   // Cientos de capas (una por capa de impresión), cada una con sus cortes y
   // desplazamientos: se libera lo de cada capa al acabarla (solo siguen vivos
-  // el corte anterior y las zonas encontradas). Era el mayor consumo de
+  // el corte anterior y las tiras encontradas). Era el mayor consumo de
   // memoria de toda la caja.
-  const regions = [];
+  const raw = [], kept = [];
   // Lo que sostiene la capa z: la capa anterior de la pieza y, a través de
   // su holgura, la de las ayudas.
-  const below = (z, r) => {
+  const below = (z, r, n = 1) => {
     if (!helper) return r;
-    const h = helper.slice(Math.max(step / 2, z - step - g));
+    const h = helper.slice(Math.max(step / 2, z - n * step - g));
     return h.isEmpty() ? r : r.add(g ? h.offset(g, 'Round', 2, 12) : h);
   };
+  // Filtro de astillas sin perder pendientes: lo que sobresale respecto a N = 5
+  // capas más abajo (con N veces la tolerancia) son tiras N veces más anchas
+  // en una cara tendida; ahí, lo más fino que media línea es un escalón de
+  // una sola capa o ruido (p. ej. el borde de 0.2 mm sobre los pies
+  // Gridfinity) y se descarta. De cada capa se conserva solo lo que cae dentro.
+  const N = 5, sliver = lw / 4;
   const m0 = mark();
-  let last = R.slice(step / 2);                          // primera capa
-  for (let z = step * 1.5; z < bb.max[2] - 0.01; z += step) {
+  const hist = [R.slice(step / 2)];                      // cortes de las últimas capas (primera capa)
+  let k = 0;
+  for (let z = step * 1.5; z < bb.max[2] - 0.01; z += step, k++) {
     const cur = R.slice(z);
     if (!cur.isEmpty()) {
-      const prev = below(z, last);
-      let U = cur.subtract(prev.offset(step * tanT, 'Round', 2, 12));
-      // Quita astillas de menos de media línea de ancho (ruido de teselado).
-      U = U.offset(-sliver, 'Square').offset(sliver, 'Square');
-      for (const piece of U.decompose()) {
-        const a = piece.area();
-        if (a >= minA) { out.push({ z: z - step / 2, region: piece, area: a }); regions.push(piece); }   // z = base de la capa: el soporte acaba en un límite de capa
+      const reach = below(z, hist[hist.length - 1]).offset(step * tanT, 'Round', 2, 12);
+      let U = cur.subtract(reach);
+      U = U.offset(-noise, 'Square').offset(noise, 'Square');
+      const wholes = U.decompose();
+      let sig = null;
+      if (wholes.length) {
+        const n = Math.min(N, hist.length);
+        const ref = n === 1 ? reach : below(z, hist[hist.length - n], n).offset(n * step * tanT, 'Round', 2, 12);
+        sig = cur.subtract(ref).offset(-sliver, 'Square').offset(sliver + noise, 'Square');
+      }
+      for (const whole of wholes) {
+        // Isla: no toca nada de lo que la sostiene (empieza en el aire). Se
+        // decide con la tira entera, antes de recortarla.
+        const island = whole.offset(0.05, 'Square').intersect(reach).isEmpty();
+        for (const piece of whole.intersect(sig).decompose()) {
+          const a = piece.area();
+          if (a < 0.05) continue;
+          raw.push({ k, z: z - step / 2, region: piece, area: a, island, b: piece.bounds() });   // z = base de la capa: el soporte acaba en un límite de capa
+          kept.push(piece);
+        }
       }
     }
-    last = cur;
-    release(m0, [last, ...regions]);
+    hist.push(cur);
+    if (hist.length > N) hist.shift();
+    release(m0, [...hist, ...kept]);
   }
+  // Zonas: unión de tiras de capas consecutivas que se tocan (union‑find).
+  const par = raw.map((_, i) => i);
+  const find = (i) => (par[i] === i ? i : (par[i] = find(par[i])));
+  const near = (a, b, d) => a.min[0] - d <= b.max[0] && b.min[0] - d <= a.max[0] && a.min[1] - d <= b.max[1] && b.min[1] - d <= a.max[1];
+  // Dos tiras seguidas de una pendiente quedan separadas por la tolerancia de una capa.
+  const join = step * tanT + 0.1;
+  let p0 = 0;                                            // primera tira de la capa anterior
+  for (let i = 0, j0 = 0; i < raw.length; i++) {
+    if (i > 0 && raw[i].k !== raw[i - 1].k) { p0 = j0; j0 = i; }
+    for (let j = p0; j < j0; j++) {
+      if (raw[j].k !== raw[i].k - 1 || !near(raw[i].b, raw[j].b, join)) continue;
+      if (!raw[i].region.offset(join, 'Square').intersect(raw[j].region).isEmpty()) par[find(i)] = find(j);
+    }
+    release(m0, kept);
+  }
+  const zones = new Map();
+  raw.forEach((r, i) => { const z = find(i); if (!zones.has(z)) zones.set(z, []); zones.get(z).push(r); });
+  const out = [];
+  for (const zs of zones.values()) {
+    const area = zs.reduce((s, r) => s + r.area, 0);
+    if (area < minA) continue;
+    if (!zs.some((r) => r.island)) {
+      // Labio pegado a la pieza: se soporta solo si su huella es más ancha que
+      // lipW. En una pendiente, entre las tiras de dos capas queda justo la
+      // tolerancia de una capa: se cierra antes de medir.
+      const d = (step * tanT) / 2 + 0.05;
+      const fp = CS().union(zs.map((r) => r.region.offset(d, 'Square')));
+      const ok = !fp.offset(-lipW / 2 - d, 'Square').isEmpty();
+      release(m0, kept);
+      if (!ok) continue;
+    }
+    for (const r of zs) out.push({ z: r.z, region: r.region, area: r.area });
+  }
+  out.sort((a, b) => a.z - b.z);
+  release(m0, out.map((r) => r.region));
   return out;
+}
+
+/** Ancho inscrito de una sección 2D, hasta `cap` (búsqueda binaria). */
+function inscribed(cs, cap) {
+  if (!cs.offset(-cap / 2, 'Round', 2, 12).isEmpty()) return cap;
+  let lo = 0, hi = cap / 2;
+  for (let i = 0; i < 10; i++) { const m = (lo + hi) / 2; if (cs.offset(-m, 'Round', 2, 12).isEmpty()) hi = m; else lo = m; }
+  return 2 * lo;
+}
+
+/**
+ * Altura a la que apoya una columna de huella `foot` que acaba en `top`: la
+ * cara superior de la pieza más alta que cubre ≥ 90 % de la huella por debajo
+ * de `from` (la tira más baja del voladizo: por encima, la huella es la
+ * propia pieza que sobresale), o 0 (cama).
+ */
+function landing(R, foot, from, top, lh) {
+  const fa = foot.area();
+  if (fa <= 0) return 0;
+  const m0 = mark();
+  const Rc = R.intersect(prism(foot, 0, top));
+  let land = 0;
+  if (!Rc.isEmpty()) {
+    for (let z = from - lh / 2; z > lh; z -= lh) {
+      const s = Rc.slice(z);
+      if (!s.isEmpty() && s.area() >= 0.9 * fa) { land = Math.ceil((z + lh / 2) / lh) * lh; break; }
+    }
+  }
+  release(m0);
+  return land;
 }
 
 /**
@@ -303,7 +426,9 @@ export function overhangRegions(R, helper, opt = {}) {
  * Estrategia (equivale a los soportes "de rejilla con interfaz" de un slicer,
  * pero generados en el modelo, solo donde hacen falta):
  *  - Columna vertical bajo cada voladizo, hasta la cama o hasta la superficie
- *    de la pieza que haya debajo (separación de 1 capa en Z y 0.4 mm en XY).
+ *    de la pieza que haya debajo (separación de 1 capa en Z y ≥ 0.4 mm en
+ *    XY, más con boquillas gruesas), con un ancho mínimo y engordada si es
+ *    esbelta (alto > 12 × ancho), y pie ensanchado si es alta.
  *  - Interior en rejilla de paredes de 2 líneas cada `pitch` mm (ligera y
  *    rígida), con una interfaz maciza de 2 capas arriba (superficie plana para
  *    que el voladizo apoye) y un pie macizo de 2 capas abajo (adherencia).
@@ -312,8 +437,15 @@ export function overhangRegions(R, helper, opt = {}) {
 export function overhangSupports(R, regions, lw, lh, opt = {}) {
   if (!regions.length) return null;
   const gapZ = opt.gapZ ?? lh;
-  const gapXY = opt.gapXY ?? 0.4;
-  const pitch = opt.pitch || 3;
+  // Holgura lateral y paso de la rejilla, a escala de la boquilla: con 0.8 mm
+  // una holgura de 0.4 se cierra con el aplastado de la línea (se suelda) y
+  // una rejilla de 3 mm con paredes de 1.6 deja celdas de 1.4: un bloque.
+  const gapXY = opt.gapXY ?? Math.max(0.4, 0.6 * lw);
+  const pitch = Math.max(opt.pitch || 3, 5 * lw);
+  // Columna exenta: ancho mínimo y esbeltez máxima (alto / ancho). Las tiras
+  // de 1.4 mm y 145 mm de alto oscilaban y caían a mitad de impresión.
+  const wMin = Math.max(2.4, 4 * lw);
+  const slender = opt.slender ?? 12;
   // Un voladizo inclinado da una tira por capa. Las tiras seguidas y que se
   // tocan se agrupan (hasta 2 líneas de alto, el espesor mínimo de pared:
   // así la columna nunca atraviesa la pieza) y cada grupo es UNA columna
@@ -327,13 +459,28 @@ export function overhangSupports(R, regions, lw, lh, opt = {}) {
     if (g) { g.parts.push(r.region); g.z1 = r.z; g.last = r.region; }
     else groups.push({ z0: r.z, z1: r.z, last: r.region, parts: [r.region] });
   }
-  const cols = [];
+  const cols = [], foots = [];
   for (const g of groups) {
     const top = g.z1 - gapZ;
-    const foot = CS().union(g.parts).offset(0.3, 'Square');
-    // Incluso un voladizo a 0.4 mm de la cama necesita algo debajo: 1–2
-    // capas de soporte actúan como una mini‑balsa local.
-    if (top >= lh * 0.99) cols.push(prism(foot, 0, top));
+    let foot = CS().union(g.parts).offset(0.3, 'Square');
+    if (top >= lh * 0.99) {
+      // ¿Dónde apoya? Si la pieza cubre (casi) toda la huella más abajo, la
+      // columna nace sobre ella; si no, baja hasta la cama. (Una columna que
+      // atravesaba la pieza quedaba troceada en astillas al restarla.)
+      const land = landing(R, foot, g.z0 - gapZ, top, lh);
+      const hgt = top - land;
+      // Ancho mínimo y esbeltez: se engorda la huella hasta que su ancho
+      // inscrito llegue a max(wMin, alto / slender); la rejilla la aligera.
+      const need = Math.max(wMin, hgt / slender);
+      const w = inscribed(foot, need);
+      if (w < need) foot = foot.offset((need - w) / 2, 'Round', 2, 16);
+      // Incluso un voladizo a 0.4 mm de la cama necesita algo debajo: 1–2
+      // capas de soporte actúan como una mini‑balsa local.
+      cols.push(prism(foot, land, top));
+      // Pie ensanchado de 2 capas (adherencia) en las columnas altas que nacen en la cama.
+      if (land === 0 && top > 6 * wMin) cols.push(prism(foot.offset(Math.max(2, 3 * lw), 'Round', 2, 16), 0, Math.min(top, 2 * lh)));
+      foots.push(foot);
+    }
     // Si empieza en la 2.ª capa no cabe la separación: una capa pegada a la
     // pieza (como un brim por debajo) para que no se imprima en el aire.
     else if (g.z0 >= lh * 0.99) cols.push(prism(foot, 0, g.z0));
@@ -342,11 +489,11 @@ export function overhangSupports(R, regions, lw, lh, opt = {}) {
   const m0 = mark();
   let S = M().union(cols);
   // Holgura con la pieza: solo el trozo de pieza que rodea las columnas
-  // (las columnas engordadas 1 mm), así las uniones son pequeñas y rápidas.
+  // (sus huellas engordadas), así las uniones son pequeñas y rápidas.
   // Un solo prisma con la huella de todos (unión en 2D, barata) en vez de uno
   // por voladizo: con una sección por capa salen muchas zonas pequeñas.
   const used = regions.filter((r) => r.z - gapZ >= lh * 0.99);
-  const near = used.length ? R.intersect(prism(CS().union(used.map((r) => r.region.offset(1.5, 'Square'))), -1, Math.max(...used.map((r) => r.z)) + 2)) : null;
+  const near = used.length ? R.intersect(prism(CS().union(foots.map((f) => f.offset(1.5 + Math.max(2, 3 * lw), 'Square'))), -1, Math.max(...used.map((r) => r.z)) + 2)) : null;
   if (near && !near.isEmpty()) {
     // Holgura con la pieza (encima y a los cuatro lados): seis restas
     // pequeñas, una tras otra y evaluando cada una. Unir antes las seis
@@ -378,6 +525,10 @@ export function overhangSupports(R, regions, lw, lh, opt = {}) {
   // tiempo para el mismo sólido.)
   const plan = S.project().offset(0.5, 'Square');
   const voids = prism(plan.subtract(CS().union(strips)), 2 * lh, b.max[2] + 1);
-  const solid = S.subtract(S.translate([0, 0, -2 * lh]).intersect(voids));
+  let solid = S.subtract(S.translate([0, 0, -2 * lh]).intersect(voids));
+  // El vaciado puede dejar astillas sueltas sin volumen (a ras de la pieza):
+  // fuera. (Los huecos interiores salen con volumen negativo: se quedan.)
+  const bits = solid.decompose();
+  if (bits.some((p) => p.volume() >= 0 && p.volume() <= 2)) solid = M().compose(bits.filter((p) => p.volume() < 0 || p.volume() > 2));
   return { solid, volume: Math.round(solid.volume()), count: parts.length, fullVolume: Math.round(S.volume()) };
 }

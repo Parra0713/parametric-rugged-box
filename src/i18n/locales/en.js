@@ -258,6 +258,8 @@ export default {
   's.supports.finSpacing': 'Fin spacing (0 = auto)',
   's.supports.finReach': 'Fin reach (0 = auto)',
   's.supports.toothPitch': 'Fin tooth spacing',
+  's.supports.toothGap': 'Fin tooth gap',
+  's.supports.toothGap.hint': 'More gap, easier to remove; at 0 the teeth touch the part',
   's.supports.finGap': 'Fin gap (0 = auto)',
 
   'g.finish': 'Finish (shrink line)',

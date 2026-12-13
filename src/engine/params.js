@@ -111,6 +111,7 @@ export const DEFAULTS = {
   finSpacing: 0,        // separación entre aletas (0 = automática ≈ 40 mm)
   finReach: 0,          // alcance de las aletas en % del ancho (0 = hasta el centro de masa)
   toothPitch: 6,        // paso de los dientes de contacto
+  toothGap: 0.1,        // separación diente‑pieza (0 = tocando)
   finGap: 0,            // holgura aleta‑pieza (0 = 1.5 capas)
 
   // --- Contenido de cada mitad: 'off' | 'blank' | 'pockets' | 'org' ---
@@ -460,8 +461,8 @@ export const SCHEMA = [
     { k: 'bedX', label: 'Cama X', type: 'range', min: 100, max: 500, step: 1, unit: 'mm', adv: true },
     { k: 'bedY', label: 'Cama Y', type: 'range', min: 100, max: 500, step: 1, unit: 'mm', adv: true },
     { k: 'bedZ', label: 'Altura Z', type: 'range', min: 100, max: 500, step: 1, unit: 'mm', adv: true },
-    { k: 'lineWidth', label: 'Ancho de línea', type: 'range', min: 0.3, max: 0.8, step: 0.01, unit: 'mm', adv: true },
-    { k: 'layerH', label: 'Altura de capa', type: 'range', min: 0.08, max: 0.32, step: 0.02, unit: 'mm', adv: true },
+    { k: 'lineWidth', label: 'Ancho de línea', type: 'range', min: 0.3, max: 1, step: 0.01, unit: 'mm', adv: true },
+    { k: 'layerH', label: 'Altura de capa', type: 'range', min: 0.08, max: 0.6, step: 0.02, unit: 'mm', adv: true },
     { k: 'plateMode', label: 'Organizar las placas', type: 'select', options: [
       ['compact', 'Menos placas'], ['color', 'Por color'], ['material', 'Por material y ajustes'],
       ['balanced', 'Repartidas por igual'], ['single', 'Una pieza por placa']],
@@ -501,6 +502,8 @@ export const SCHEMA = [
     { k: 'finSpacing', when: (P) => P.printAids === 'auto', label: 'Separación de aletas (0 = auto)', type: 'range', min: 0, max: 80, step: 1, unit: 'mm', adv: true },
     { k: 'finReach', when: (P) => P.printAids === 'auto', label: 'Alcance de aletas (0 = auto)', type: 'range', min: 0, max: 100, step: 5, unit: '%', adv: true },
     { k: 'toothPitch', when: (P) => P.printAids === 'auto', label: 'Paso de dientes de aleta', type: 'range', min: 3, max: 15, step: 0.5, unit: 'mm', adv: true },
+    { k: 'toothGap', when: (P) => P.printAids === 'auto', label: 'Separación de los dientes', type: 'range', min: 0, max: 0.4, step: 0.05, unit: 'mm', adv: true,
+      hint: 'Más separación, más fácil de quitar; a 0 tocan la pieza' },
     { k: 'finGap', when: (P) => P.printAids === 'auto', label: 'Tolerancia de aleta (0 = auto)', type: 'range', min: 0, max: 1, step: 0.05, unit: 'mm', adv: true },
   ]},
   { tab: 'impresion', id: 'finish', group: 'Acabado (línea de contracción)', items: [

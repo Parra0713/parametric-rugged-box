@@ -109,13 +109,28 @@ registro interno del motor) y `logs/sweep-latest.json` (resumen). **Ejecuta
 - Detector de voladizos (`overhangRegions`): una sección por capa de
   impresión (`step = D.lh`, a media capa, como el slicer; antes 0.6 mm y se
   escapaban voladizos que el slicer sí veía). Las ayudas apoyan a través de
-  su holgura (`helperGap` = hueco de las aletas). Ignora < lw/2 de ancho y
-  < 3 mm². Devuelve `z` = base de la capa (el soporte acaba en límite de
-  capa). El barrido comprueba lo que queda igual, capa a capa.
+  su holgura (`helperGap` = hueco de las aletas). Las tiras de cada capa se
+  filtran contra lo que sobresale respecto a 5 capas más abajo (ahí una
+  pendiente da tiras 5× más anchas; < lw/2 = escalón de una capa o ruido) y
+  se agrupan en ZONAS (capas seguidas a ≤ una tolerancia de capa): una isla
+  siempre se soporta; un labio pegado más estrecho que `lipW` (≥ 1.5 mm,
+  2 líneas) o una zona de < 3 mm², no. Antes se borraba todo lo de < lw/2 por
+  capa y con boquilla gruesa no veía caras de hasta ~70°. Devuelve `z` = base
+  de la capa (el soporte acaba en límite de capa). El barrido comprueba lo
+  que queda igual, capa a capa.
+- Aletas: dientes de UNA línea que se quedan a `toothGap` (0.1) de la pieza;
+  holgura medida en todo el grueso de la aleta; ni aleta ni pie tocan la
+  huella de las 2 primeras capas (+ 1 línea); celosía con cuellos ≥ 4 líneas.
+- Insertos inclinados: el chaflán de su borde de apoyo (y la pared que lo
+  sigue por dentro) queda horizontal en un extremo; `addAidsRaw` quita esa
+  ceja (rebaje / pared recta) en vez de soportarla.
 - Soportes de voladizos (`overhangSupports`): las tiras de capas seguidas
   que se tocan se agrupan en UNA columna (hasta 2 líneas de alto) y la resta
   de la pieza la escalona; si el voladizo empieza en la 2.ª capa, una capa
-  pegada debajo. La holgura con la pieza se
+  pegada debajo. Cada columna apoya en la pieza si esta cubre ≥ 90 % de su
+  huella por debajo del voladizo (`landing`); si no, en la cama. Ancho mínimo
+  4 líneas y alto ≤ 12 × ancho (se engorda), pie ensanchado si es alta;
+  holgura XY ≥ 0.6·lw y rejilla ≥ 5·lw. La holgura con la pieza se
   resta en seis pasos evaluados (no la unión de seis copias casi iguales) y
   el aligerado es UN hueco (el soporte bajado 2 capas ∩ celdas de la
   rejilla), no rejilla + piel + pie unidos: mismas caras coincidentes =
@@ -431,7 +446,9 @@ comprueban las reglas firmes; un ajuste nuevo debe pasar ambos.
 
 1. Piezas con malla válida y un solo sólido (la junta dividida admite 2 tiras).
 2. Caja cerrada sin interferencias; apertura 0–180° y cierres 0–80° sin choques.
-3. Inclinada: mecánica intacta y sin voladizos > 50° sin soporte.
+3. Inclinada: mecánica intacta y sin voladizos > 50° sin soporte (insertos
+   incluidos); ninguna ayuda se mete en la pieza y ninguna columna de soporte
+   pasa de 14 × su ancho (también con boquilla de 0.8 y capa de 0.4).
 4. Apilable: asienta sin interferencia y bloquea ±0.6 mm en X e Y, también
    con bases poco profundas.
 5. Insertos: sin interferencia con la caja ni con el contenido.
