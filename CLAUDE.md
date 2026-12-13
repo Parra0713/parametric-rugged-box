@@ -10,6 +10,7 @@ grados.
 ```bash
 npm run dev          # servidor Vite con recarga (http://localhost:5173)
 npm run build        # dist/rugged-box.html: UN archivo autocontenido (doble clic)
+npm run test:all     # TODO (npm test + barrido completo) en paralelo: ~2,5 min en vez de ~9; budget al final, solo
 npm test             # geometría + cama + montaje real (~2 min)
 npm run test:org     # compartimentos (tapa y base, clic o imanes): cierra, abre 0–95°, sin soportes
 npm run test:guide   # guía de interfaz: contraste AA, textos, sin alert/confirm, recursos liberados
@@ -29,7 +30,11 @@ node tests/sweep.test.mjs --filter=apil # solo casos cuyo nombre contenga…
 
 Los barridos escriben `logs/sweep-<fecha>.log` (detalle por caso, incluido el
 registro interno del motor) y `logs/sweep-latest.json` (resumen). **Ejecuta
-`npm run test:sweep` antes de cada commit que toque `src/engine/`.**
+`npm run test:sweep` (o `npm run test:all`, que lo incluye) antes de cada
+commit que toque `src/engine/`.** `test:all` trocea el barrido (`--chunk=k/n`,
+casos intercalados; cada trozo con su registro) y deja la salida de cada
+prueba en `logs/test-all/`; opciones `--jobs=N`, `--sweep=N`, `--quick`,
+`--no-sweep`, `--no-budget`, `--only=a,b`.
 
 ## Arquitectura
 

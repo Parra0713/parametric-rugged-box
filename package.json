@@ -9,6 +9,7 @@
     "test": "node tests/geometry.test.mjs && node tests/bedfit.test.mjs && node tests/assembly.test.mjs && node tests/perf.test.mjs && node tests/mempeak.test.mjs && node tests/calib.test.mjs && node tests/organizer.test.mjs && node tests/estimate.test.mjs && node scripts/i18n.mjs check && node tests/ui-guide.test.mjs && node tests/budget.test.mjs",
     "test:guide": "node tests/ui-guide.test.mjs",
     "test:ui": "node tests/ui.e2e.mjs",
+    "test:all": "node scripts/test-all.mjs",
     "test:quick": "node tests/sweep.test.mjs --quick",
     "test:sweep": "node tests/sweep.test.mjs",
     "test:assembly": "node tests/assembly.test.mjs",

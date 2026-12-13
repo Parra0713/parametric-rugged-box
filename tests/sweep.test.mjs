@@ -3,7 +3,7 @@
  *
  *   node tests/sweep.test.mjs                 # barrido completo
  *   node tests/sweep.test.mjs --quick         # 6 configuraciones representativas
- *   node tests/sweep.test.mjs --chunk=1/3     # trocea el barrido (máquinas lentas)
+ *   node tests/sweep.test.mjs --chunk=1/3     # un trozo (casos intercalados; lo usa npm run test:all)
  *   node tests/sweep.test.mjs --filter=apil   # solo casos cuyo nombre contenga…
  *
  * Por cada configuración comprueba:
@@ -40,7 +40,10 @@ const { hinges, latches, buildBase, buildLid } = _internal;
 const args = Object.fromEntries(process.argv.slice(2).map((a) => { const [k, v] = a.replace(/^--/, '').split('='); return [k, v ?? true]; }));
 mkdirSync('logs', { recursive: true });
 const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-const logFile = `logs/sweep-${stamp}.log`;
+// Un trozo (--chunk=k/n) escribe su propio registro y resumen: los trozos
+// corren a la vez (scripts/test-all.mjs) y empiezan en el mismo segundo.
+const part = args.chunk ? `-${String(args.chunk).replace('/', 'de')}` : '';
+const logFile = `logs/sweep-${stamp}${part}.log`;
 writeFileSync(logFile, `Rugged Box — barrido ${new Date().toISOString()}\n`);
 const say = (s) => { console.log(s); appendFileSync(logFile, s + '\n'); };
 
@@ -184,9 +187,10 @@ cases.push({ name: 'cordón TPU ahorro nervado octógono', p: { innerL: 160, inn
 if (args.quick) cases = cases.filter((c) => /^(20×20|60×40|120×80|250×170|380×260) estándar|apilable|alojamiento|varios|impresos \(|^XS 20×20×5/.test(c.name)).slice(0, 12);
 if (args.filter) cases = cases.filter((c) => c.name.includes(args.filter));
 if (args.chunk) {
+  // Intercalado (caso 1, 1 + n, 1 + 2n…): las cajas grandes, que van
+  // seguidas en la lista, se reparten entre todos los trozos.
   const [k, n] = String(args.chunk).split('/').map(Number);
-  const per = Math.ceil(cases.length / n);
-  cases = cases.slice((k - 1) * per, k * per);
+  cases = cases.filter((_, i) => i % n === k - 1);
 }
 
 /* ---------- Utilidades ---------- */
@@ -425,6 +429,6 @@ for (const c of cases) {
 }
 
 const out = { fecha: new Date().toISOString(), casos: summary.length, comprobaciones: checks, fallos: fails, detalle: summary };
-writeFileSync('logs/sweep-latest.json', JSON.stringify(out, null, 2));
+writeFileSync(`logs/sweep-latest${part}.json`, JSON.stringify(out, null, 2));
 say(`\n${fails ? '✘' : '✔'} ${summary.length} casos, ${checks} comprobaciones, ${fails} fallos — registro: ${logFile}`);
 process.exit(fails ? 1 : 0);
